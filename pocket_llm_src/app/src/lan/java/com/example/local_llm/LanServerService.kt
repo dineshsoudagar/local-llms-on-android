@@ -286,7 +286,7 @@ class LanServerService : Service() {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
         return NotificationCompat.Builder(this, CHANNEL_ID)
-            .setSmallIcon(R.mipmap.ic_launcher_2)
+            .setSmallIcon(R.drawable.ic_stat_pocket)
             .setContentTitle(getString(R.string.lan_server_notification_title))
             .setContentText(contentText)
             .setContentIntent(pendingIntent)

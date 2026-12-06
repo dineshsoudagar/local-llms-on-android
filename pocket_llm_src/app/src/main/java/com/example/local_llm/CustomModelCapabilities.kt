@@ -1,6 +1,6 @@
 package com.example.local_llm
 
-import com.google.ai.edge.litertlm.Capabilities
+import com.google.ai.edge.litertlm.ModelInfo
 import java.io.File
 
 /** null means inspection failed or an older import has not been inspected yet. */
@@ -19,7 +19,7 @@ data class CustomModelCapabilities(
 }
 
 internal fun inspectCustomModel(file: File): CustomModelCapabilities? = runCatching {
-    Capabilities(file.absolutePath).use { reader ->
+    ModelInfo.from(file.absolutePath).use { reader ->
         val inputs = reader.inputModalities()
         CustomModelCapabilities(inputs.text, inputs.vision, inputs.audio, inputs.video)
     }

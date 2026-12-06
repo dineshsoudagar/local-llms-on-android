@@ -36,8 +36,9 @@ object ModelRuntimeSettingsLimits {
         }
     }
 
-    fun requiresMemoryWarning(contextLengthTokens: Int): Boolean {
-        return contextLengthTokens > HIGH_CONTEXT_WARNING_THRESHOLD
+    /** True when [contextLengthTokens] is more than this phone is expected to hold for the model ([deviceLimitTokens]). */
+    fun requiresMemoryWarning(contextLengthTokens: Int, deviceLimitTokens: Int): Boolean {
+        return contextLengthTokens > deviceLimitTokens
     }
 
     fun normalize(descriptor: ModelDescriptor, contextLengthTokens: Int): Int {

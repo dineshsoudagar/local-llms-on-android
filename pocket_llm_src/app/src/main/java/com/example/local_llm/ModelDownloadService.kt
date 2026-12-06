@@ -175,8 +175,14 @@ class ModelDownloadService : Service() {
                     publishRunningState(runningState)
                 }
 
-                val selectionStore = ModelSelectionStore(applicationContext)
-                selectionStore.saveSelectedModel(descriptor.id)
+                // Replacing an old file is no model choice, so the selection stays as it was.
+                val replacedNow = modelFileResolver.deleteReplacedFiles(descriptor)
+                val replacedBefore = ModelUpdatePromptStore(applicationContext).consumeReplacing(descriptor)
+                if (replacedNow || replacedBefore) {
+                    ContextMemoryGuard(applicationContext).clearLearnedLimit(descriptor.id)
+                } else {
+                    ModelSelectionStore(applicationContext).saveSelectedModel(descriptor.id)
+                }
                 val completedState = ModelDownloadState.Completed(
                     modelId = descriptor.id,
                     modelName = descriptor.displayName
@@ -304,7 +310,7 @@ class ModelDownloadService : Service() {
 
     private fun baseNotificationBuilder(): NotificationCompat.Builder {
         return NotificationCompat.Builder(this, CHANNEL_ID)
-            .setSmallIcon(R.mipmap.ic_launcher_2)
+            .setSmallIcon(R.drawable.ic_stat_pocket)
             .setContentIntent(openAppPendingIntent())
             .setOnlyAlertOnce(true)
             .setPriority(NotificationCompat.PRIORITY_LOW)

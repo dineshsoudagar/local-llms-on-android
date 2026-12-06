@@ -15,6 +15,17 @@ enum class ChatTurnContentType {
     IMAGE_PROMPT
 }
 
+/** What the app has to tell the user about a reply. Turns with [noReply] are never sent to the model. */
+enum class ReplyNotice(val noReply: Boolean) {
+    NO_REPLY(true),
+    /** Only thinking came, and it was stopped for repeating itself. */
+    NO_REPLY_LOOP(true),
+    /** Only thinking came, and it was stopped at the length limit. */
+    NO_REPLY_LENGTH(true),
+    LOOP(false),
+    LENGTH(false)
+}
+
 data class ChatTurn(
     val id: String = UUID.randomUUID().toString(),
     val role: ChatRole,
@@ -36,7 +47,8 @@ data class ChatTurn(
     val toolCalls: List<ExternalToolCall> = emptyList(),
     val toolCallId: String? = null,
     val toolName: String? = null,
-    val isToolResult: Boolean = false
+    val isToolResult: Boolean = false,
+    val notice: ReplyNotice? = null
 ) {
     val isUser: Boolean
         get() = role == ChatRole.USER
@@ -55,7 +67,7 @@ data class ChatTurn(
 }
 
 fun ChatTurn.asModelMemoryTurn(): ChatTurn? {
-    if (isImage || isAttachment || isImagePrompt) {
+    if (isImage || isAttachment || isImagePrompt || notice?.noReply == true) {
         return null
     }
 
@@ -68,6 +80,7 @@ fun ChatTurn.asModelMemoryTurn(): ChatTurn? {
         stopped = false,
         renderAsMarkdown = false,
         isStreaming = false,
+        notice = null,
         contentType = ChatTurnContentType.TEXT,
         imagePath = null,
         attachmentId = null,

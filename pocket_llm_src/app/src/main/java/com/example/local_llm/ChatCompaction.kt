@@ -127,6 +127,9 @@ object ChatCompactionPlanner {
             }
         }
 
+    /** Longest raw summary, thinking included, before the app stops the model. */
+    fun summaryOutputCharLimit(contextTokens: Int): Int = maxOf(summaryCharLimit(contextTokens) * 3, 4_000)
+
     fun cleanSummary(raw: String, maxChars: Int): String {
         val text = raw.replace(THINK_BLOCK, "").substringAfterLast("</think>").trim()
         if (text.length <= maxChars) return text

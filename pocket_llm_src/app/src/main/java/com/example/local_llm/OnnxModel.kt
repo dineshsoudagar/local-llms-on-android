@@ -17,7 +17,7 @@ class OnnxModel(
     private val config: ModelConfig
 ) {
 
-    private val env: OrtEnvironment = OrtEnvironment.getEnvironment()
+    private val env: OrtEnvironment = OrtEnvironment.getEnvironment().also { it.setTelemetry(false) }
     private val session: OrtSession = initializeModel()
     private val sessionInputNames: List<String> = session.inputNames.toList()
     private val pastKeyValueSpecs: List<PastKeyValueSpec> = discoverPastKeyValueSpecs()

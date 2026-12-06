@@ -3,10 +3,10 @@
 Turn your Android phone into a **local LLM server for your home network**, or chat privately on-device with text, images, PDFs, audio, and offline speech-to-text. On Google Play it also **translates 27+ languages offline** and **creates images on the phone**, no internet needed.
 
 <p>
-  <a href="https://play.google.com/store/apps/details?id=io.github.dineshsoudagar.pocketllm"><img src="https://img.shields.io/badge/Google_Play-v1.7.6-34A853?style=for-the-badge&logo=googleplay&logoColor=white&labelColor=1A73E8" alt="Google Play v1.7.6"></a>&nbsp;<a href="https://play.google.com/store/apps/details?id=io.github.dineshsoudagar.pocketllm"><img src="https://img.shields.io/badge/-Newly_released-34A853?style=for-the-badge&labelColor=555" alt="Newly released on Google Play"></a>&nbsp;&nbsp;<a href="https://play.google.com/store/apps/details?id=io.github.dineshsoudagar.pocketllm"><b>⬇️ Get it on Google Play</b></a>
+  <a href="https://play.google.com/store/apps/details?id=io.github.dineshsoudagar.pocketllm"><img src="https://img.shields.io/badge/Google_Play-v1.7.9-34A853?style=for-the-badge&logo=googleplay&logoColor=white&labelColor=1A73E8" alt="Google Play v1.7.9"></a>&nbsp;<a href="https://play.google.com/store/apps/details?id=io.github.dineshsoudagar.pocketllm"><img src="https://img.shields.io/badge/-Newly_released-34A853?style=for-the-badge&labelColor=555" alt="Newly released on Google Play"></a>&nbsp;&nbsp;<a href="https://play.google.com/store/apps/details?id=io.github.dineshsoudagar.pocketllm"><b>⬇️ Get it on Google Play</b></a>
 </p>
 <p>
-  <a href="https://github.com/dineshsoudagar/local-llms-on-android/releases/download/v1.7.0/pocket_llm_v1.7.0.apk"><img src="https://img.shields.io/badge/GitHub_APK-v1.7.0-2ea44f?style=for-the-badge&logo=github&logoColor=white&labelColor=24292f" alt="GitHub APK v1.7.0"></a>&nbsp;<a href="https://github.com/dineshsoudagar/local-llms-on-android/releases"><img src="https://img.shields.io/github/downloads/dineshsoudagar/local-llms-on-android/total?style=for-the-badge&label=&color=0969da&labelColor=555&logo=data%3Aimage%2Fsvg%2Bxml%3Bbase64%2CPHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCIgZmlsbD0ibm9uZSIgc3Ryb2tlPSJ3aGl0ZSIgc3Ryb2tlLXdpZHRoPSIyLjQiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCI%2BPHBhdGggZD0iTTEyIDN2MTIiLz48cGF0aCBkPSJNNyAxMGw1IDUgNS01Ii8%2BPHBhdGggZD0iTTQgMTd2M2gxNnYtMyIvPjwvc3ZnPg%3D%3D" alt="Total APK downloads"></a>&nbsp;&nbsp;<a href="https://github.com/dineshsoudagar/local-llms-on-android/releases/download/v1.7.0/pocket_llm_v1.7.0.apk"><b>⬇️ Download APK</b></a>
+  <a href="https://github.com/dineshsoudagar/local-llms-on-android/releases/download/v1.7.1/pocket_llm_v1.7.1.apk"><img src="https://img.shields.io/badge/GitHub_APK-v1.7.1-2ea44f?style=for-the-badge&logo=github&logoColor=white&labelColor=24292f" alt="GitHub APK v1.7.1"></a>&nbsp;<a href="https://github.com/dineshsoudagar/local-llms-on-android/releases"><img src="https://img.shields.io/github/downloads/dineshsoudagar/local-llms-on-android/total?style=for-the-badge&label=&color=0969da&labelColor=555&logo=data%3Aimage%2Fsvg%2Bxml%3Bbase64%2CPHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCIgZmlsbD0ibm9uZSIgc3Ryb2tlPSJ3aGl0ZSIgc3Ryb2tlLXdpZHRoPSIyLjQiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCI%2BPHBhdGggZD0iTTEyIDN2MTIiLz48cGF0aCBkPSJNNyAxMGw1IDUgNS01Ii8%2BPHBhdGggZD0iTTQgMTd2M2gxNnYtMyIvPjwvc3ZnPg%3D%3D" alt="Total APK downloads"></a>&nbsp;&nbsp;<a href="https://github.com/dineshsoudagar/local-llms-on-android/releases/download/v1.7.1/pocket_llm_v1.7.1.apk"><b>⬇️ Download APK</b></a>
 </p>
 
 
@@ -62,7 +62,7 @@ Turn your Android phone into a **local LLM server for your home network**, or ch
 
 ## 🆚 GitHub vs Google Play
 
-| | GitHub (v1.7.0) | Google Play (v1.7.6) |
+| | GitHub (v1.7.1) | Google Play (v1.7.9) |
 |---|:---:|:---:|
 | 💬 Offline chat with history | ✅ | ✅ |
 | 🧠 Gemma 4, Qwen3, DeepSeek R1, own `.litertlm` | ✅ | ✅ |
@@ -83,30 +83,20 @@ Feedback or ideas? Email me at [dinesh@100paths.de](mailto:dinesh@100paths.de).
 
 ---
 
-## 🆕 New in v1.7.6 (Google Play)
+## 🆕 New in v1.7.1
 
-- 🌍 **Translator:** Speak into the From language, stop and translate, Sorani Kurdish, and use your own models (file or Hugging Face, LiteRT or GGUF). Any chat model can translate; untested models are marked.
-- 📊 **Context:** Change the length from the usage view; warnings only appear above what your phone can hold.
-- 🧭 **Fewer dead ends:** The app explains and offers a way forward instead of blocking.
-- ⚙️ **Cleaner Settings and Model settings,** plus stability fixes.
+Changes since v1.7.0:
 
----
+- 🧠 **Gemma 4 E2B and E4B:** Corrected model files fix garbled or repeated text in long chats on the GPU. Phones with the old files get a one-time prompt to update.
+- 🔁 **Looping replies:** A reply that starts repeating itself is stopped, empty replies show a retry hint, and Gemma uses Google's recommended sampling.
+- 🌐 **LAN server:** Upload `.txt` and `.md` files in the web UI, next to PDFs and images.
+- 📎 **Attachments:** `.md` files can be picked in the chat, and a compact attachment bar sits above the message box.
+- ⚙️ **Settings:** Cleaner Settings and model settings pages; the context warning only shows above your phone's estimated limit.
+- 🚩 **Reporting:** Pick a reason when you report a response.
+- 📱 **Android 7 to 15:** Fixes crashes on older Android versions and fills the system bars on Android 15+.
+- ⬆️ **LiteRT-LM 0.19.1** and stability fixes.
 
-## 🆕 New in v1.7.0
-
-Changes since v1.6.0:
-
-- 🎨 **New look:** New logo, drawer, model sheet and one Settings page; light, dark or system mode, six accent colors and six backgrounds.
-- 📝 **Auto-compact:** When a chat gets long, older messages are summarized instead of dropped.
-- 📊 **Context use:** A ring in the chat shows how full the context is.
-- 🧠 **Context fitted to your phone:** The context size is capped by your phone's memory and learns from native crashes.
-- 🔢 **Better token estimate:** Fixes overflows on long inputs ([#34](https://github.com/dineshsoudagar/local-llms-on-android/issues/34)).
-- 🛡️ **Load crashes:** Caught, with a message that explains why the model failed to load ([#14](https://github.com/dineshsoudagar/local-llms-on-android/issues/14), [#15](https://github.com/dineshsoudagar/local-llms-on-android/issues/15)).
-- 🔆 **Long tasks:** The screen stays on while a long reply or attachment job runs.
-- 🌐 **LAN server:** Updated, fixes [#31](https://github.com/dineshsoudagar/local-llms-on-android/issues/31) to [#34](https://github.com/dineshsoudagar/local-llms-on-android/issues/34). Free here, and free on Google Play from the next update.
-- ⚡ **Performance and stability fixes.**
-
-#### ⬇️ [Download the v1.7.0 APK](https://github.com/dineshsoudagar/local-llms-on-android/releases/download/v1.7.0/pocket_llm_v1.7.0.apk) · [All releases](https://github.com/dineshsoudagar/local-llms-on-android/releases)
+#### ⬇️ [Download the v1.7.1 APK](https://github.com/dineshsoudagar/local-llms-on-android/releases/download/v1.7.1/pocket_llm_v1.7.1.apk) · [All releases](https://github.com/dineshsoudagar/local-llms-on-android/releases)
 
 ---
 
@@ -168,11 +158,11 @@ Changes since v1.6.0:
 
 ---
 
-## 📦 Download APK - v1.7.0
+## 📦 Download APK - v1.7.1
 
 One APK for all phones.
 
-#### ➡️ [Download APK](https://github.com/dineshsoudagar/local-llms-on-android/releases/download/v1.7.0/pocket_llm_v1.7.0.apk)
+#### ➡️ [Download APK](https://github.com/dineshsoudagar/local-llms-on-android/releases/download/v1.7.1/pocket_llm_v1.7.1.apk)
 
 Models are **not bundled inside the APK**. After installation, choose and download the models you want directly on device.
 

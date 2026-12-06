@@ -3,8 +3,12 @@ package com.example.local_llm
 data class ModelDownloadFile(
     val localFileName: String,
     val downloadUrl: String,
-    val expectedBytes: Long? = null
+    val expectedBytes: Long? = null,
+    /** An earlier file of this model: it keeps working until [localFileName] is on the phone. */
+    val replaces: ReplacedModelFile? = null
 )
+
+data class ReplacedModelFile(val localFileName: String, val expectedBytes: Long)
 
 sealed class ModelDescriptor(
     val id: String,
@@ -203,15 +207,20 @@ object ModelRegistry {
     private const val QWEN_LITERT_MODEL_ASSET = "Qwen3-0.6B.litertlm"
     private const val DEEPSEEK_R1_QWEN_1_5B_LITERT_MODEL_ASSET =
         "DeepSeek-R1-Distill-Qwen-1.5B_multi-prefill-seq_q8_ekv4096.litertlm"
-    private const val GEMMA_MODEL_ASSET = "gemma-4-E2B-it.litertlm"
-    private const val GEMMA_E4B_MODEL_ASSET = "gemma-4-E4B-it.litertlm"
+    private const val GEMMA_MODEL_ASSET = "gemma-4-E2B-it-fp16-rope512.litertlm"
+    private const val GEMMA_E2B_OLD_ASSET = "gemma-4-E2B-it.litertlm"
+    private const val GEMMA_E4B_MODEL_ASSET = "gemma-4-E4B-it-fp16-rope512.litertlm"
+    private const val GEMMA_E4B_OLD_ASSET = "gemma-4-E4B-it.litertlm"
     private const val HF_BASE = "https://huggingface.co"
     private const val DEEPSEEK_R1_QWEN_1_5B_REVISION = "2f8b8ee90d8f93b15305b699e8772b277d074a9a"
     private const val DEEPSEEK_R1_QWEN_1_5B_BYTES = 1_833_451_520L
-    private const val GEMMA_E2B_REVISION = "7fa1d78473894f7e736a21d920c3aa80f950c0db"
-    private const val GEMMA_E4B_REVISION = "9695417f248178c63a9f318c6e0c56cb917cb837"
-    private const val GEMMA_E2B_BYTES = 2_583_085_056L
-    private const val GEMMA_E4B_BYTES = 3_654_467_584L
+    // Google's E2B file with the rotary position graph patched; the original garbles long chats on GPUs.
+    private const val GEMMA_E2B_REVISION = "c9280a0f1f141699b64ef1109d73211f2629fcca"
+    private const val GEMMA_E4B_REVISION = "89ab6d07daf4ebddb713475c022e7a18a41bbf05"
+    private const val GEMMA_E2B_BYTES = 2_589_310_976L
+    private const val GEMMA_E2B_OLD_BYTES = 2_583_085_056L
+    private const val GEMMA_E4B_BYTES = 3_660_726_272L
+    private const val GEMMA_E4B_OLD_BYTES = 3_654_467_584L
 
     val qwen25 = OnnxQwenSpec(
         modelName = "Qwen2_5",
@@ -313,14 +322,15 @@ object ModelRegistry {
         defaultSystemInstruction = "You are Gemma, a helpful personal assistant. Answer clearly, naturally, and in a friendly way. Stay focused on the user's question and avoid unnecessary details. Keep replies concise but useful. Be conversational when appropriate, and ask a follow-up question only when needed.",
         displayNameOverride = "Gemma 4 E2B LiteRT",
         thinkingModeAvailable = true,
-        downloadSizeLabel = "2.58 GB",
+        downloadSizeLabel = "2.59 GB",
         recommendationLabel = "Best for decent to mid-range mobiles",
         estimatedDownloadBytes = GEMMA_E2B_BYTES,
         downloadArtifacts = listOf(
             ModelDownloadFile(
                 localFileName = GEMMA_MODEL_ASSET,
-                downloadUrl = "$HF_BASE/litert-community/gemma-4-E2B-it-litert-lm/resolve/$GEMMA_E2B_REVISION/gemma-4-E2B-it.litertlm?download=true",
-                expectedBytes = GEMMA_E2B_BYTES
+                downloadUrl = "$HF_BASE/Dineshsoudagar/gemma-4-E2B-it-litert-lm-fp16-rope512/resolve/$GEMMA_E2B_REVISION/$GEMMA_MODEL_ASSET?download=true",
+                expectedBytes = GEMMA_E2B_BYTES,
+                replaces = ReplacedModelFile(GEMMA_E2B_OLD_ASSET, GEMMA_E2B_OLD_BYTES)
             )
         )
     )
@@ -331,14 +341,15 @@ object ModelRegistry {
         defaultSystemInstruction = "You are Gemma, a helpful personal assistant. Answer clearly, naturally, and in a friendly way. Stay focused on the user's question and avoid unnecessary details. Keep replies concise but useful. Be conversational when appropriate, and ask a follow-up question only when needed.",
         displayNameOverride = "Gemma 4 E4B LiteRT",
         thinkingModeAvailable = true,
-        downloadSizeLabel = "3.65 GB",
+        downloadSizeLabel = "3.66 GB",
         recommendationLabel = "Best for flagship mobiles",
         estimatedDownloadBytes = GEMMA_E4B_BYTES,
         downloadArtifacts = listOf(
             ModelDownloadFile(
                 localFileName = GEMMA_E4B_MODEL_ASSET,
-                downloadUrl = "$HF_BASE/litert-community/gemma-4-E4B-it-litert-lm/resolve/$GEMMA_E4B_REVISION/gemma-4-E4B-it.litertlm?download=true",
-                expectedBytes = GEMMA_E4B_BYTES
+                downloadUrl = "$HF_BASE/Dineshsoudagar/gemma-4-E4B-it-litert-lm-fp16-rope512/resolve/$GEMMA_E4B_REVISION/$GEMMA_E4B_MODEL_ASSET?download=true",
+                expectedBytes = GEMMA_E4B_BYTES,
+                replaces = ReplacedModelFile(GEMMA_E4B_OLD_ASSET, GEMMA_E4B_OLD_BYTES)
             )
         )
     )
@@ -483,6 +494,12 @@ object ModelRegistry {
 
     val all: List<ModelDescriptor>
         get() = (builtInModels + customModels).filter { it !is GgufSpec || ggufEngineAbi }
+
+    /** Models the user added (Hugging Face or a file on the phone), as far as this phone can run them. */
+    val custom: List<ModelDescriptor>
+        get() = customModels.filter { it !is GgufSpec || ggufEngineAbi }
+
+    fun isCustom(id: String?): Boolean = id != null && customModels.any { it.id == id }
 
     fun loadCustomModels(context: android.content.Context) {
         customModels = CustomLiteRtModelStore(context).loadAll() +

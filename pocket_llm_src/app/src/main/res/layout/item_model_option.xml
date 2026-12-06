@@ -129,8 +129,15 @@
 
         <ImageButton
             android:id="@+id/modelDeleteButton"
-            android:layout_width="0dp"
-            android:layout_height="0dp"
+            android:layout_width="36dp"
+            android:layout_height="36dp"
+            android:layout_marginStart="4dp"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:contentDescription="@string/model_delete_action"
+            android:padding="8dp"
+            android:scaleType="fitCenter"
+            android:src="@drawable/ic_delete_20"
+            app:tint="@color/delete_red"
             android:visibility="gone" />
 
         <com.google.android.material.progressindicator.CircularProgressIndicator
@@ -145,6 +152,15 @@
             app:indicatorSize="26dp"
             app:trackColor="?attr/colorPocketOutline"
             app:trackThickness="3dp" />
+
+        <ImageView
+            android:id="@+id/modelExpandIcon"
+            android:layout_width="16dp"
+            android:layout_height="16dp"
+            android:layout_marginStart="8dp"
+            android:importantForAccessibility="no"
+            android:src="@drawable/ic_chevron_down_16"
+            app:tint="?attr/colorStatusText" />
     </LinearLayout>
 
     <LinearLayout
@@ -198,18 +214,5 @@
                 android:textColor="?attr/colorAssistantText"
                 android:textSize="12sp" />
         </GridLayout>
-
-        <TextView
-            android:id="@+id/modelDeleteText"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="6dp"
-            android:background="?attr/selectableItemBackground"
-            android:paddingVertical="4dp"
-            android:text="@string/model_delete_action"
-            android:textColor="@color/delete_red"
-            android:textSize="12.5sp"
-            android:textStyle="bold"
-            android:visibility="gone" />
     </LinearLayout>
 </LinearLayout>

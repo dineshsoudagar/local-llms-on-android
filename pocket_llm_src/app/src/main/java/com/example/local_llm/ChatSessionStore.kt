@@ -153,6 +153,7 @@ class ChatSessionStore(context: Context) {
                                 put("stopped", turn.stopped)
                                 put("renderAsMarkdown", turn.renderAsMarkdown)
                                 put("isStreaming", turn.isStreaming)
+                                turn.notice?.let { put("notice", it.name) }
                                 put("contentType", turn.contentType.name)
                                 turn.imagePath?.let { put("imagePath", it) }
                                 turn.attachmentId?.let { put("attachmentId", it) }
@@ -189,6 +190,7 @@ class ChatSessionStore(context: Context) {
                         stopped = turnJson.optBoolean("stopped"),
                         renderAsMarkdown = turnJson.optBoolean("renderAsMarkdown", true),
                         isStreaming = turnJson.optBoolean("isStreaming", false),
+                        notice = ReplyNotice.entries.firstOrNull { it.name == turnJson.optString("notice") },
                         contentType = runCatching {
                             ChatTurnContentType.valueOf(
                                 turnJson.optString("contentType", ChatTurnContentType.TEXT.name)

@@ -39,5 +39,8 @@ interface ProGate {
     /** The local price, such as "2,99 €", or null while the store is unreachable. */
     fun loadPrice(onLoaded: (String?) -> Unit)
 
+    /** Called each time the main screen is shown, after its badges are refreshed. */
+    fun onMainScreenShown(activity: AppCompatActivity) {}
+
     fun close()
 }

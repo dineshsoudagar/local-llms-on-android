@@ -156,8 +156,8 @@
       <div class="composer-wrap">
         <div id="attachments" class="attachments" hidden></div>
         <form id="composer" class="composer">
-          <input id="attachmentInput" type="file" accept="application/pdf,image/*" multiple hidden>
-          <button id="attach" class="attach-button" type="button" aria-label="Attach PDF or image">＋</button>
+          <input id="attachmentInput" type="file" accept="application/pdf,image/*,.txt,.md,.markdown,text/plain,text/markdown" multiple hidden>
+          <button id="attach" class="attach-button" type="button" aria-label="Attach PDF, text or image">＋</button>
           <textarea id="prompt" rows="1" aria-label="Message" placeholder="Message the local model..."></textarea>
           <button id="send" class="primary" type="submit">Send</button>
         </form>
@@ -228,6 +228,13 @@
         history.appendChild(row);
       }
     }
+    function uploadType(name) {
+      const lower = name.toLowerCase();
+      if (lower.endsWith('.pdf')) return 'application/pdf';
+      if (lower.endsWith('.md') || lower.endsWith('.markdown')) return 'text/markdown';
+      if (lower.endsWith('.txt')) return 'text/plain';
+      return 'application/octet-stream';
+    }
     function renderAttachments() {
       attachments.replaceChildren();
       attachments.hidden = !selectedUploads.length;
@@ -235,7 +242,7 @@
         const chip = document.createElement('div');
         chip.className = 'attachment-chip';
         const name = document.createElement('span');
-        name.textContent = (upload.kind === 'pdf' ? 'PDF · ' : 'Image · ') + upload.name;
+        name.textContent = (upload.kind === 'pdf' ? 'PDF · ' : upload.kind === 'text' ? 'Text · ' : 'Image · ') + upload.name;
         const remove = document.createElement('button');
         remove.type = 'button';
         remove.setAttribute('aria-label', 'Remove ' + upload.name);
@@ -343,9 +350,9 @@
       const previous = sessionStorage.getItem('pocket_llm_chat');
       if (previous && chats.some(chat => chat.id === previous)) {
         await openChat(previous);
-      } else {
-        startNewChat();
       }
+      // Opening can be skipped or fail; the page then starts a new chat instead of having none.
+      if (!current) startNewChat();
     }
     function startNewChat() {
       if (busy) return;
@@ -416,6 +423,7 @@
       const files = Array.from(attachmentInput.files || []);
       attachmentInput.value = '';
       if (!files.length || busy) return;
+      if (!current) startNewChat();
       if (selectedUploads.length + files.length > 4) { setStatus('Attach up to four files per message.', true); return; }
       busy = true;
       send.disabled = true;
@@ -426,7 +434,7 @@
             method: 'POST',
             headers: {
               Authorization: 'Bearer ' + sessionToken,
-              'Content-Type': file.type || (file.name.toLowerCase().endsWith('.pdf') ? 'application/pdf' : 'application/octet-stream'),
+              'Content-Type': file.type || uploadType(file.name),
               'X-Chat-Id': encodeURIComponent(current.id),
               'X-Upload-Name': encodeURIComponent(file.name)
             },
@@ -451,6 +459,7 @@
       event.preventDefault();
       const text = prompt.value.trim();
       if (!text || !sessionToken || busy) return;
+      if (!current) startNewChat();
       busy = true;
       send.disabled = true;
       const chat = current;

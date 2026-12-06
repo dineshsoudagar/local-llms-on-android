@@ -98,7 +98,8 @@ class ModelPreflightChecker(
         )
     }
 
-    fun checkDownload(descriptor: ModelDescriptor): ModelPreflightResult {
+    /** [freedBytes] is space the caller will free before downloading. */
+    fun checkDownload(descriptor: ModelDescriptor, freedBytes: Long = 0L): ModelPreflightResult {
         val completedBytes = descriptor.downloadFiles.sumOf { file ->
             resolver.getDownloadedFile(descriptor, file.localFileName)
                 .takeIf { it.exists() }
@@ -112,7 +113,7 @@ class ModelPreflightChecker(
         return ModelPreflightEvaluator.forDownload(
             descriptor,
             remaining,
-            StatFs(context.filesDir.absolutePath).availableBytes
+            StatFs(context.filesDir.absolutePath).availableBytes + freedBytes
         )
     }
 }
@@ -148,11 +149,10 @@ class ModelFileValidator(private val resolver: ModelFileResolver) {
                 .getOrElse { return ModelValidationResult(false, it.message ?: "A required model file is missing.") }
             val problem = if (descriptor is CustomLiteRtSpec) {
                 if (file.length() != descriptor.fileBytes) "The imported model file has changed." else null
-            } else ModelArtifactInspector.findProblem(
-                file,
-                artifact,
-                manifest.expectedLength(artifact.localFileName)
-            )
+            } else {
+                val installed = ModelFileVersions.artifactFor(file, artifact)
+                ModelArtifactInspector.findProblem(file, installed, manifest.expectedLength(installed.localFileName))
+            }
             if (problem != null) {
                 return ModelValidationResult(false, problem)
             }

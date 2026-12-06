@@ -26,6 +26,7 @@ interface LanServerFeature {
     }
 
     fun isRunning(): Boolean
+    fun stop(context: Context)
     fun drawerState(context: Context): DrawerState
     fun showDialog(host: Host)
 
@@ -43,5 +44,9 @@ interface LanServerFeature {
         val isAvailable: Boolean get() = instance != null
 
         fun isRunning(): Boolean = instance?.isRunning() == true
+
+        fun stop(context: Context) {
+            instance?.stop(context)
+        }
     }
 }

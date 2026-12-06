@@ -61,83 +61,197 @@
             android:paddingHorizontal="16dp"
             android:paddingTop="8dp">
 
+            <TextView
+                android:id="@+id/modelInstructionPresetLabel"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="2dp"
+                android:layout_marginTop="8dp"
+                android:letterSpacing="0.08"
+                android:text="@string/model_instruction_preset_label"
+                android:textAllCaps="true"
+                android:textColor="?attr/colorPrimary"
+                android:textSize="13sp"
+                android:textStyle="bold" />
 
-                <TextView
-                    android:id="@+id/modelInstructionPresetLabel"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="@string/model_instruction_preset_label"
-                    android:textColor="?attr/colorStatusText"
-                    android:textSize="13sp" />
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:background="@drawable/bg_settings_card"
+                android:orientation="vertical"
+                android:tag="settings_card"
+                android:padding="12dp">
 
                 <com.google.android.material.chip.ChipGroup
                     android:id="@+id/modelInstructionPresetChips"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="8dp"
                     app:chipSpacingHorizontal="6dp"
                     app:chipSpacingVertical="0dp"
                     app:selectionRequired="true"
                     app:singleSelection="true" />
+            </LinearLayout>
 
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="18dp"
+                android:layout_marginStart="2dp"
+                android:layout_marginTop="24dp"
+                android:letterSpacing="0.08"
                 android:text="@string/model_memory_label"
-                android:textColor="?attr/colorStatusText"
+                android:textAllCaps="true"
+                android:textColor="?attr/colorPrimary"
                 android:textSize="13sp"
                 android:textStyle="bold" />
-
-            <com.google.android.material.button.MaterialButtonToggleGroup
-                android:id="@+id/modelMemoryGroup"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="8dp"
-                app:selectionRequired="false"
-                app:singleSelection="true">
-
-                <com.google.android.material.button.MaterialButton
-                    android:id="@+id/modelMemoryShort"
-                    style="@style/Widget.MaterialComponents.Button.OutlinedButton"
-                    android:layout_width="0dp"
-                    android:layout_height="44dp"
-                    android:layout_weight="1"
-                    android:text="@string/model_memory_short"
-                    android:textAllCaps="false" />
-
-                <com.google.android.material.button.MaterialButton
-                    android:id="@+id/modelMemoryStandard"
-                    style="@style/Widget.MaterialComponents.Button.OutlinedButton"
-                    android:layout_width="0dp"
-                    android:layout_height="44dp"
-                    android:layout_weight="1"
-                    android:text="@string/model_memory_standard"
-                    android:textAllCaps="false" />
-
-                <com.google.android.material.button.MaterialButton
-                    android:id="@+id/modelMemoryLong"
-                    style="@style/Widget.MaterialComponents.Button.OutlinedButton"
-                    android:layout_width="0dp"
-                    android:layout_height="44dp"
-                    android:layout_weight="1"
-                    android:text="@string/model_memory_long"
-                    android:textAllCaps="false" />
-            </com.google.android.material.button.MaterialButtonToggleGroup>
-
-            <TextView
-                android:id="@+id/modelMemoryHint"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="6dp"
-                android:text="@string/model_memory_hint"
-                android:textColor="?attr/colorStatusText"
-                android:textSize="12.5sp" />
 
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="18dp"
+                android:layout_marginTop="8dp"
+                android:background="@drawable/bg_settings_card"
+                android:orientation="vertical"
+                android:tag="settings_card">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:padding="16dp">
+
+                    <com.google.android.material.button.MaterialButtonToggleGroup
+                        android:id="@+id/modelMemoryGroup"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        app:selectionRequired="false"
+                        app:singleSelection="true">
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/modelMemoryShort"
+                            style="@style/Widget.MaterialComponents.Button.OutlinedButton"
+                            android:layout_width="0dp"
+                            android:layout_height="44dp"
+                            android:layout_weight="1"
+                            android:text="@string/model_memory_short"
+                            android:textAllCaps="false" />
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/modelMemoryStandard"
+                            style="@style/Widget.MaterialComponents.Button.OutlinedButton"
+                            android:layout_width="0dp"
+                            android:layout_height="44dp"
+                            android:layout_weight="1"
+                            android:text="@string/model_memory_standard"
+                            android:textAllCaps="false" />
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/modelMemoryLong"
+                            style="@style/Widget.MaterialComponents.Button.OutlinedButton"
+                            android:layout_width="0dp"
+                            android:layout_height="44dp"
+                            android:layout_weight="1"
+                            android:text="@string/model_memory_long"
+                            android:textAllCaps="false" />
+                    </com.google.android.material.button.MaterialButtonToggleGroup>
+
+                    <TextView
+                        android:id="@+id/modelMemoryHint"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        android:text="@string/model_memory_hint"
+                        android:textColor="?attr/colorStatusText"
+                        android:textSize="12.5sp" />
+                </LinearLayout>
+
+                <LinearLayout
+                    android:id="@+id/modelContextSection"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:paddingHorizontal="16dp"
+                    android:paddingBottom="16dp">
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="4dp"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal">
+
+                        <TextView
+                            android:id="@+id/modelContextLengthLabel"
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:labelFor="@id/modelContextLengthInput"
+                            android:maxLines="1"
+                            android:text="@string/model_context_length_label"
+                            android:textColor="?attr/colorStatusText"
+                            android:textSize="13sp" />
+
+                        <EditText
+                            android:id="@+id/modelContextLengthInput"
+                            android:layout_width="132dp"
+                            android:layout_height="wrap_content"
+                            android:background="@drawable/bg_preview_box"
+                            android:gravity="end|center_vertical"
+                            android:hint="@string/model_context_length_hint"
+                            android:inputType="number"
+                            android:minWidth="96dp"
+                            android:paddingHorizontal="12dp"
+                            android:paddingVertical="6dp"
+                            android:selectAllOnFocus="true"
+                            android:textColor="?attr/colorAssistantText"
+                            android:textColorHint="?attr/colorInputHint"
+                            android:textSize="20sp"
+                            android:textStyle="bold" />
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="8dp"
+                            android:text="@string/model_context_length_unit"
+                            android:textColor="?attr/colorStatusText"
+                            android:textSize="13sp" />
+                    </LinearLayout>
+
+                    <TextView
+                        android:id="@+id/modelContextLengthHelp"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="12dp"
+                        android:lineSpacingExtra="2dp"
+                        android:text="@string/model_context_length_help"
+                        android:textColor="?attr/colorStatusText"
+                        android:textSize="12.5sp" />
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/modelContextTestButton"
+                        style="@style/DialogSecondaryButton"
+                        android:layout_width="wrap_content"
+                        android:layout_height="44dp"
+                        android:layout_marginTop="10dp"
+                        android:minHeight="0dp"
+                        android:text="@string/context_probe_button"
+                        android:textSize="14sp" />
+
+                    <TextView
+                        android:id="@+id/modelContextTestNote"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="6dp"
+                        android:text="@string/context_probe_gguf_note"
+                        android:textColor="?attr/colorStatusText"
+                        android:textSize="12.5sp"
+                        android:visibility="gone" />
+                </LinearLayout>
+            </LinearLayout>
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="24dp"
                 android:gravity="center_vertical"
                 android:orientation="horizontal">
 
@@ -145,10 +259,13 @@
                     android:id="@+id/modelInstructionLabel"
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
+                    android:layout_marginStart="2dp"
                     android:layout_weight="1"
                     android:labelFor="@id/modelInstructionInput"
+                    android:letterSpacing="0.08"
                     android:text="@string/model_instruction_label"
-                    android:textColor="?attr/colorStatusText"
+                    android:textAllCaps="true"
+                    android:textColor="?attr/colorPrimary"
                     android:textSize="13sp"
                     android:textStyle="bold" />
 
@@ -157,120 +274,39 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:background="?attr/selectableItemBackground"
-                    android:padding="6dp"
+                    android:gravity="center"
+                    android:minHeight="40dp"
+                    android:paddingHorizontal="10dp"
                     android:text="@string/model_instruction_edit"
                     android:textColor="?attr/colorSendFill"
-                    android:textSize="13sp"
+                    android:textSize="14sp"
                     android:textStyle="bold" />
             </LinearLayout>
 
-            <EditText
-                android:id="@+id/modelInstructionInput"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="6dp"
-                android:background="@drawable/bg_preview_box"
-                android:ellipsize="end"
-                android:gravity="top|start"
-                android:inputType="textMultiLine|textCapSentences"
-                android:lineSpacingExtra="3dp"
-                android:maxLines="3"
-                android:minLines="3"
-                android:padding="12dp"
-                android:scrollbars="vertical"
-                android:textColor="?attr/colorAssistantText"
-                android:textColorHint="?attr/colorInputHint"
-                android:textSize="14sp" />
-
-            <TextView
-                android:id="@+id/modelAdvancedToggle"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="14dp"
-                android:background="@drawable/bg_card"
-                android:padding="14dp"
-                android:text="@string/model_advanced_show"
-                android:textColor="?attr/colorAssistantText"
-                android:textSize="14sp"
-                android:textStyle="bold" />
-
-            <LinearLayout
-                android:id="@+id/modelAdvancedSection"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:orientation="vertical"
-                android:visibility="gone">
-
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="10dp"
-                android:background="@drawable/bg_card"
+                android:layout_marginTop="8dp"
+                android:background="@drawable/bg_settings_card"
                 android:orientation="vertical"
-                android:padding="16dp">
+                android:tag="settings_card">
 
-                <LinearLayout
+                <EditText
+                    android:id="@+id/modelInstructionInput"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:gravity="center_vertical"
-                    android:orientation="horizontal">
-
-                    <TextView
-                        android:id="@+id/modelContextLengthLabel"
-                        android:layout_width="0dp"
-                        android:layout_height="wrap_content"
-                        android:layout_weight="1"
-                        android:labelFor="@id/modelContextLengthInput"
-                        android:text="@string/model_context_length_label"
-                        android:textColor="?attr/colorStatusText"
-                        android:textSize="13sp" />
-
-                    <EditText
-                        android:id="@+id/modelContextLengthInput"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:background="@drawable/bg_preview_box"
-                        android:gravity="end|center_vertical"
-                        android:hint="@string/model_context_length_hint"
-                        android:inputType="number"
-                        android:minWidth="96dp"
-                        android:paddingHorizontal="12dp"
-                        android:paddingVertical="6dp"
-                        android:selectAllOnFocus="true"
-                        android:textColor="?attr/colorAssistantText"
-                        android:textColorHint="?attr/colorInputHint"
-                        android:textSize="22sp"
-                        android:textStyle="bold" />
-
-                    <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_marginStart="8dp"
-                        android:text="@string/model_context_length_unit"
-                        android:textColor="?attr/colorStatusText"
-                        android:textSize="13sp" />
-                </LinearLayout>
-
-                <TextView
-                    android:id="@+id/modelContextLengthHelp"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="12dp"
-                    android:lineSpacingExtra="2dp"
-                    android:text="@string/model_context_length_help"
-                    android:textColor="?attr/colorStatusText"
-                    android:textSize="12.5sp" />
-
-                <com.google.android.material.button.MaterialButton
-                    android:id="@+id/modelContextTestButton"
-                    style="@style/DialogSecondaryButton"
-                    android:layout_width="wrap_content"
-                    android:layout_height="44dp"
-                    android:layout_marginTop="10dp"
-                    android:minHeight="0dp"
-                    android:text="@string/context_probe_button"
+                    android:background="@null"
+                    android:ellipsize="end"
+                    android:gravity="top|start"
+                    android:inputType="textMultiLine|textCapSentences"
+                    android:lineSpacingExtra="3dp"
+                    android:maxLines="3"
+                    android:minLines="3"
+                    android:padding="16dp"
+                    android:scrollbars="vertical"
+                    android:textColor="?attr/colorAssistantText"
+                    android:textColorHint="?attr/colorInputHint"
                     android:textSize="14sp" />
-            </LinearLayout>
             </LinearLayout>
 
             <View

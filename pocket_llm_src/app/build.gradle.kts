@@ -13,7 +13,7 @@ plugins {
     alias(libs.plugins.kotlin.compose)
 }
 
-val liteRtLmVersion = "0.17.1"
+val liteRtLmVersion = "0.19.1"
 
 // LAN server / OpenAI-compatible API, compiled when src/lan exists.
 val hasLanServer = file("src/lan").isDirectory
@@ -26,8 +26,8 @@ android {
         applicationId = "io.github.dineshsoudagar.pocketllm"
         minSdk = 24
         targetSdk = 36
-        versionCode = 16
-        versionName = "1.7.0"
+        versionCode = 17
+        versionName = "1.7.1"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         buildConfigField("String", "LITERT_LM_RUNTIME_VERSION", "\"$liteRtLmVersion\"")

@@ -23,7 +23,8 @@ interface LlamaFeature {
 
     fun handleLocalImport(host: Host, uri: Uri, fileName: String)
 
-    fun launchHfBrowser(context: Context, launcher: androidx.activity.result.ActivityResultLauncher<Intent>)
+    /** [textOnly] hides the image tab (LiteRT and GGUF stay), e.g. when opened from the translator. */
+    fun launchHfBrowser(context: Context, launcher: androidx.activity.result.ActivityResultLauncher<Intent>, textOnly: Boolean = false)
 
     companion object {
         const val LOCAL_REPO = "local"

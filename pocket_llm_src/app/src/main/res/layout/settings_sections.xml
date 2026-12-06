@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Body of the single Settings page: Model, Context, Appearance, Web search, About. -->
+<!-- Body of the single Settings page: Model, Web search, Voice, Appearance, About; each section one outlined card. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
@@ -22,89 +22,185 @@
         android:textStyle="bold" />
 
     <LinearLayout
-        android:id="@+id/settingsPersonalityRow"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginTop="8dp"
-        android:background="@drawable/bg_settings_row"
-        android:clickable="true"
-        android:focusable="true"
-        android:foreground="?attr/selectableItemBackground"
-        android:gravity="center_vertical"
-        android:minHeight="56dp"
-        android:orientation="horizontal"
-        android:paddingHorizontal="16dp"
-        android:paddingVertical="10dp">
+        android:background="@drawable/bg_settings_card"
+        android:orientation="vertical"
+        android:tag="settings_card">
 
         <LinearLayout
-            android:layout_width="0dp"
+            android:id="@+id/settingsPersonalityRow"
+            android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:orientation="vertical">
+            android:clickable="true"
+            android:focusable="true"
+            android:foreground="?attr/selectableItemBackground"
+            android:gravity="center_vertical"
+            android:minHeight="56dp"
+            android:orientation="horizontal"
+            android:paddingHorizontal="16dp"
+            android:paddingVertical="10dp">
 
-            <TextView
-                android:layout_width="wrap_content"
+            <LinearLayout
+                android:layout_width="0dp"
                 android:layout_height="wrap_content"
-                android:text="@string/settings_personality"
-                android:textColor="?attr/colorAssistantText"
-                android:textSize="15sp" />
-            <TextView
-                android:id="@+id/settingsPersonalityValue"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="2dp"
-                android:text=""
-                android:textColor="?attr/colorStatusText"
-                android:textSize="12sp" />
+                android:layout_weight="1"
+                android:orientation="vertical">
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="@string/settings_personality"
+                    android:textColor="?attr/colorAssistantText"
+                    android:textSize="15sp" />
+                <TextView
+                    android:id="@+id/settingsPersonalityValue"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="2dp"
+                    android:text=""
+                    android:textColor="?attr/colorStatusText"
+                    android:textSize="12sp" />
+            </LinearLayout>
+
+            <ImageView
+                android:layout_width="16dp"
+                android:layout_height="16dp"
+                android:contentDescription="@null"
+                android:rotation="-90"
+                android:src="@drawable/ic_chevron_down_16"
+                app:tint="?attr/colorStatusText" />
         </LinearLayout>
+        <View
+            android:layout_width="match_parent"
+            android:layout_height="1dp"
+            android:layout_marginStart="16dp"
+            android:background="?attr/colorPocketOutline" />
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:minHeight="56dp"
+            android:orientation="horizontal"
+            android:paddingHorizontal="16dp"
+            android:paddingVertical="10dp">
 
-        <ImageView
-            android:layout_width="16dp"
-            android:layout_height="16dp"
-            android:contentDescription="@null"
-            android:rotation="-90"
-            android:src="@drawable/ic_chevron_down_16"
-            app:tint="?attr/colorStatusText" />
+            <LinearLayout
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:orientation="vertical">
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="@string/settings_think_default"
+                    android:textColor="?attr/colorAssistantText"
+                    android:textSize="15sp" />
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="2dp"
+                    android:text="@string/settings_think_default_hint"
+                    android:textColor="?attr/colorStatusText"
+                    android:textSize="12sp" />
+            </LinearLayout>
+
+            <com.google.android.material.materialswitch.MaterialSwitch
+                android:id="@+id/settingsThinkDefault"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:contentDescription="@string/settings_think_default" />
+        </LinearLayout>
+    </LinearLayout>
+
+    <LinearLayout
+        android:id="@+id/settingsWebSearchHeader"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="24dp"
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
+    <TextView
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="2dp"
+        android:text="@string/settings_section_web_search"
+        android:textColor="?attr/colorPrimary"
+        android:drawablePadding="8dp"
+        android:drawableStart="@drawable/ic_web_24"
+        android:drawableTint="?attr/colorPrimary"
+        android:gravity="center_vertical"
+        android:letterSpacing="0.08"
+        android:textSize="13sp"
+        android:textStyle="bold" />
+    <TextView
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="8dp"
+        android:background="@drawable/bg_pro_chip"
+        android:paddingHorizontal="6dp"
+        android:paddingVertical="1dp"
+        android:text="@string/pro_chip"
+        android:textColor="@color/pro_chip_on"
+        android:textSize="10sp"
+        android:textStyle="bold" />
     </LinearLayout>
 
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginTop="8dp"
-        android:background="@drawable/bg_settings_row"
-        android:gravity="center_vertical"
-        android:minHeight="56dp"
-        android:orientation="horizontal"
-        android:paddingHorizontal="16dp"
-        android:paddingVertical="10dp">
+        android:background="@drawable/bg_settings_card"
+        android:orientation="vertical"
+        android:tag="settings_card">
 
         <LinearLayout
-            android:layout_width="0dp"
+            android:id="@+id/settingsWebSearchRow"
+            android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:orientation="vertical">
+            android:clickable="true"
+            android:focusable="true"
+            android:foreground="?attr/selectableItemBackground"
+            android:gravity="center_vertical"
+            android:minHeight="56dp"
+            android:orientation="horizontal"
+            android:paddingHorizontal="16dp"
+            android:paddingVertical="10dp">
 
-            <TextView
-                android:layout_width="wrap_content"
+            <LinearLayout
+                android:layout_width="0dp"
                 android:layout_height="wrap_content"
-                android:text="@string/settings_think_default"
-                android:textColor="?attr/colorAssistantText"
-                android:textSize="15sp" />
+                android:layout_weight="1"
+                android:orientation="vertical">
 
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="2dp"
-                android:text="@string/settings_think_default_hint"
-                android:textColor="?attr/colorStatusText"
-                android:textSize="12sp" />
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="@string/settings_web_provider"
+                    android:textColor="?attr/colorAssistantText"
+                    android:textSize="15sp" />
+                <TextView
+                    android:id="@+id/settingsWebSearchValue"
+                    android:visibility="gone"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="2dp"
+                    android:text=""
+                    android:textColor="?attr/colorStatusText"
+                    android:textSize="12sp" />
+            </LinearLayout>
+
+            <ImageView
+                android:layout_width="16dp"
+                android:layout_height="16dp"
+                android:contentDescription="@null"
+                android:rotation="-90"
+                android:src="@drawable/ic_chevron_down_16"
+                app:tint="?attr/colorStatusText" />
         </LinearLayout>
-
-        <com.google.android.material.materialswitch.MaterialSwitch
-            android:id="@+id/settingsThinkDefault"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:contentDescription="@string/settings_think_default" />
     </LinearLayout>
 
     <TextView
@@ -112,10 +208,10 @@
         android:layout_height="wrap_content"
         android:layout_marginStart="2dp"
         android:layout_marginTop="24dp"
-        android:text="@string/settings_section_context"
+        android:text="@string/settings_section_voice"
         android:textColor="?attr/colorPrimary"
         android:drawablePadding="8dp"
-        android:drawableStart="@drawable/ic_models_20"
+        android:drawableStart="@drawable/ic_mic_24"
         android:drawableTint="?attr/colorPrimary"
         android:gravity="center_vertical"
         android:letterSpacing="0.08"
@@ -123,49 +219,43 @@
         android:textStyle="bold" />
 
     <LinearLayout
-        android:id="@+id/settingsContextRow"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginTop="8dp"
-        android:background="@drawable/bg_settings_row"
-        android:clickable="true"
-        android:focusable="true"
-        android:foreground="?attr/selectableItemBackground"
-        android:gravity="center_vertical"
-        android:minHeight="56dp"
-        android:orientation="horizontal"
-        android:paddingHorizontal="16dp"
-        android:paddingVertical="10dp">
+        android:background="@drawable/bg_settings_card"
+        android:orientation="vertical"
+        android:tag="settings_card">
 
         <LinearLayout
-            android:layout_width="0dp"
+            android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:orientation="vertical">
+            android:orientation="vertical"
+            android:padding="16dp">
 
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="@string/settings_context_size"
-                android:textColor="?attr/colorAssistantText"
-                android:textSize="15sp" />
+                android:text="@string/speech_language_label"
+                android:textColor="?attr/colorStatusText"
+                android:textSize="13sp" />
+
+            <Spinner
+                android:id="@+id/speechLanguageSpinner"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="6dp"
+                android:contentDescription="@string/speech_language_label" />
+
             <TextView
-                android:id="@+id/settingsContextValue"
+                android:id="@+id/speechLanguageHint"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="2dp"
-                android:text=""
+                android:layout_marginTop="4dp"
+                android:visibility="gone"
+                android:text="@string/speech_language_hint"
                 android:textColor="?attr/colorStatusText"
                 android:textSize="12sp" />
         </LinearLayout>
-
-        <ImageView
-            android:layout_width="16dp"
-            android:layout_height="16dp"
-            android:contentDescription="@null"
-            android:rotation="-90"
-            android:src="@drawable/ic_chevron_down_16"
-            app:tint="?attr/colorStatusText" />
     </LinearLayout>
 
     <TextView
@@ -186,13 +276,14 @@
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:orientation="vertical">
+        android:layout_marginTop="8dp"
+        android:background="@drawable/bg_settings_card"
+        android:orientation="vertical"
+        android:tag="settings_card">
 
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="16dp"
-            android:background="@drawable/bg_settings_row"
             android:orientation="vertical"
             android:padding="16dp">
 
@@ -287,27 +378,22 @@
                 android:textColor="?attr/colorStatusText"
                 android:textSize="13sp" />
 
-            <HorizontalScrollView
+            <com.google.android.material.chip.ChipGroup
+                android:id="@+id/backgroundRow"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="10dp"
-                android:overScrollMode="never"
-                android:scrollbars="none">
-
-                <LinearLayout
-                    android:id="@+id/backgroundRow"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:orientation="horizontal"
-                    android:paddingVertical="2dp" />
-            </HorizontalScrollView>
+                app:chipSpacingHorizontal="8dp"
+                app:chipSpacingVertical="8dp" />
         </LinearLayout>
-
+        <View
+            android:layout_width="match_parent"
+            android:layout_height="1dp"
+            android:layout_marginStart="16dp"
+            android:background="?attr/colorPocketOutline" />
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="10dp"
-            android:background="@drawable/bg_settings_row"
             android:orientation="vertical"
             android:padding="16dp">
 
@@ -398,120 +484,6 @@
                     android:textSize="16sp" />
             </LinearLayout>
         </LinearLayout>
-
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="10dp"
-            android:background="@drawable/bg_settings_row"
-            android:orientation="vertical"
-            android:padding="16dp">
-
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="@string/speech_language_label"
-                android:textColor="?attr/colorStatusText"
-                android:textSize="13sp" />
-
-            <Spinner
-                android:id="@+id/speechLanguageSpinner"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="6dp"
-                android:contentDescription="@string/speech_language_label" />
-
-            <TextView
-                android:id="@+id/speechLanguageHint"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="4dp"
-                android:visibility="gone"
-                android:text="@string/speech_language_hint"
-                android:textColor="?attr/colorStatusText"
-                android:textSize="12sp" />
-        </LinearLayout>
-
-    </LinearLayout>
-
-    <LinearLayout
-        android:id="@+id/settingsWebSearchHeader"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="24dp"
-        android:gravity="center_vertical"
-        android:orientation="horizontal">
-    <TextView
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:layout_marginStart="2dp"
-        android:text="@string/settings_section_web_search"
-        android:textColor="?attr/colorPrimary"
-        android:drawablePadding="8dp"
-        android:drawableStart="@drawable/ic_web_24"
-        android:drawableTint="?attr/colorPrimary"
-        android:gravity="center_vertical"
-        android:letterSpacing="0.08"
-        android:textSize="13sp"
-        android:textStyle="bold" />
-    <TextView
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:layout_marginStart="8dp"
-        android:background="@drawable/bg_pro_chip"
-        android:paddingHorizontal="6dp"
-        android:paddingVertical="1dp"
-        android:text="@string/pro_chip"
-        android:textColor="@color/pro_chip_on"
-        android:textSize="10sp"
-        android:textStyle="bold" />
-    </LinearLayout>
-
-    <LinearLayout
-        android:id="@+id/settingsWebSearchRow"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="8dp"
-        android:background="@drawable/bg_settings_row"
-        android:clickable="true"
-        android:focusable="true"
-        android:foreground="?attr/selectableItemBackground"
-        android:gravity="center_vertical"
-        android:minHeight="56dp"
-        android:orientation="horizontal"
-        android:paddingHorizontal="16dp"
-        android:paddingVertical="10dp">
-
-        <LinearLayout
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:orientation="vertical">
-
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="@string/settings_web_provider"
-                android:textColor="?attr/colorAssistantText"
-                android:textSize="15sp" />
-            <TextView
-                android:id="@+id/settingsWebSearchValue"
-                android:visibility="gone"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="2dp"
-                android:text=""
-                android:textColor="?attr/colorStatusText"
-                android:textSize="12sp" />
-        </LinearLayout>
-
-        <ImageView
-            android:layout_width="16dp"
-            android:layout_height="16dp"
-            android:contentDescription="@null"
-            android:rotation="-90"
-            android:src="@drawable/ic_chevron_down_16"
-            app:tint="?attr/colorStatusText" />
     </LinearLayout>
 
     <TextView
@@ -530,40 +502,48 @@
         android:textStyle="bold" />
 
     <LinearLayout
-        android:id="@+id/settingsAboutRow"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginTop="8dp"
-        android:background="@drawable/bg_settings_row"
-        android:clickable="true"
-        android:focusable="true"
-        android:foreground="?attr/selectableItemBackground"
-        android:gravity="center_vertical"
-        android:minHeight="56dp"
-        android:orientation="horizontal"
-        android:paddingHorizontal="16dp"
-        android:paddingVertical="10dp">
+        android:background="@drawable/bg_settings_card"
+        android:orientation="vertical"
+        android:tag="settings_card">
 
         <LinearLayout
-            android:layout_width="0dp"
+            android:id="@+id/settingsAboutRow"
+            android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:orientation="vertical">
+            android:clickable="true"
+            android:focusable="true"
+            android:foreground="?attr/selectableItemBackground"
+            android:gravity="center_vertical"
+            android:minHeight="56dp"
+            android:orientation="horizontal"
+            android:paddingHorizontal="16dp"
+            android:paddingVertical="10dp">
 
-            <TextView
-                android:layout_width="wrap_content"
+            <LinearLayout
+                android:layout_width="0dp"
                 android:layout_height="wrap_content"
-                android:text="@string/about"
-                android:textColor="?attr/colorAssistantText"
-                android:textSize="15sp" />
-        </LinearLayout>
+                android:layout_weight="1"
+                android:orientation="vertical">
 
-        <ImageView
-            android:layout_width="16dp"
-            android:layout_height="16dp"
-            android:contentDescription="@null"
-            android:rotation="-90"
-            android:src="@drawable/ic_chevron_down_16"
-            app:tint="?attr/colorStatusText" />
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="@string/about"
+                    android:textColor="?attr/colorAssistantText"
+                    android:textSize="15sp" />
+            </LinearLayout>
+
+            <ImageView
+                android:layout_width="16dp"
+                android:layout_height="16dp"
+                android:contentDescription="@null"
+                android:rotation="-90"
+                android:src="@drawable/ic_chevron_down_16"
+                app:tint="?attr/colorStatusText" />
+        </LinearLayout>
     </LinearLayout>
+
 </LinearLayout>

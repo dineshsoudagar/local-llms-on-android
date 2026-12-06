@@ -219,4 +219,9 @@
     <style name="Widget.Pocket.Snackbar.Button" parent="Widget.Material3.Button.TextButton.Snackbar">
         <item name="android:textColor">?attr/colorPrimary</item>
     </style>
+    <!-- Full-page settings dialogs slide in and out like a screen. -->
+    <style name="PageSlideAnimation">
+        <item name="android:windowEnterAnimation">@anim/page_slide_in</item>
+        <item name="android:windowExitAnimation">@anim/page_slide_out</item>
+    </style>
 </resources>

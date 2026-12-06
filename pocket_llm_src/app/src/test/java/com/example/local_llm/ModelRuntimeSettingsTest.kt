@@ -32,8 +32,9 @@ class ModelRuntimeSettingsTest {
 
     @Test
     fun onlyValuesAbove8192RequireExplicitWarning() {
-        assertFalse(ModelRuntimeSettingsLimits.requiresMemoryWarning(8_192))
-        assertTrue(ModelRuntimeSettingsLimits.requiresMemoryWarning(8_193))
-        assertTrue(ModelRuntimeSettingsLimits.requiresMemoryWarning(128_000))
+        // A small model on a big phone: 32K fits, no warning.
+        assertFalse(ModelRuntimeSettingsLimits.requiresMemoryWarning(32_768, 65_536))
+        assertFalse(ModelRuntimeSettingsLimits.requiresMemoryWarning(8_192, 8_192))
+        assertTrue(ModelRuntimeSettingsLimits.requiresMemoryWarning(8_193, 8_192))
     }
 }

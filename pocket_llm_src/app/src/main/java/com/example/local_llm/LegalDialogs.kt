@@ -62,24 +62,51 @@ object LegalDialogs {
     }
 
     fun showReportResponse(activity: Activity, modelName: String?, versionName: String, responseText: String) {
-        MaterialAlertDialogBuilder(activity)
+        val reasons = listOf(
+            activity.getString(R.string.report_reason_quality),
+            activity.getString(R.string.report_reason_inappropriate)
+        )
+        val pad = (20 * activity.resources.displayMetrics.density).toInt()
+        val group = android.widget.RadioGroup(activity)
+        val buttonIds = reasons.map { label ->
+            android.view.View.generateViewId().also { newId ->
+                group.addView(android.widget.RadioButton(activity).apply { id = newId; text = label })
+            }
+        }
+        val content = android.widget.LinearLayout(activity).apply {
+            orientation = android.widget.LinearLayout.VERTICAL
+            setPadding(pad, pad / 2, pad, 0)
+            addView(TextView(activity).apply { setText(R.string.report_response_message) })
+            addView(TextView(activity).apply {
+                setText(R.string.report_reason_label)
+                setPadding(0, pad / 2, 0, pad / 4)
+                setTypeface(typeface, android.graphics.Typeface.BOLD)
+            })
+            addView(group)
+        }
+        val dialog = MaterialAlertDialogBuilder(activity)
             .setTitle(R.string.report_response_title)
-            .setMessage(R.string.report_response_message)
+            .setView(ScrollView(activity).apply { addView(content) })
             .setNegativeButton(android.R.string.cancel, null)
             .setPositiveButton(R.string.report_response_send) { _, _ ->
-                sendReport(activity, modelName, versionName, responseText)
+                val chosen = buttonIds.indexOf(group.checkedRadioButtonId)
+                if (chosen in reasons.indices) sendReport(activity, modelName, versionName, responseText, reasons[chosen])
             }
             .show()
+        val send = dialog.getButton(android.content.DialogInterface.BUTTON_POSITIVE)
+        send.isEnabled = false
+        group.setOnCheckedChangeListener { _, _ -> send.isEnabled = true }
     }
 
-    private fun sendReport(activity: Activity, modelName: String?, versionName: String, responseText: String) {
+    private fun sendReport(activity: Activity, modelName: String?, versionName: String, responseText: String, reason: String) {
         val subject = activity.getString(R.string.report_response_subject)
         fun body(maxChars: Int) = activity.getString(
             R.string.report_response_body,
             modelName ?: "-",
             versionName,
             BuildConfig.DISTRIBUTION_CHANNEL,
-            responseText.take(maxChars)
+            responseText.take(maxChars),
+            reason
         )
 
         val email = LegalDocuments.contactEmail(activity)

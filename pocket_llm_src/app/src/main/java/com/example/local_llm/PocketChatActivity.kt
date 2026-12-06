@@ -120,8 +120,15 @@ open class PocketChatActivity : AppCompatActivity(), ProFeatureLauncher {
         private const val IMAGE_INPUT_JPEG_QUALITY = 90
         private const val CAMERA_CROP_MAX_IMAGE_DIMENSION = 1600
         private const val CAMERA_CROP_JPEG_QUALITY = 95
+        private const val REVIEW_PROMPT_DELAY_MS = 1500L
+        private const val KEYBOARD_RETURN_MILLIS = 1_500L
+        /** Debug builds: launch with this extra set to true to see the rating card after the next answer. */
+        private const val EXTRA_DEBUG_RATE_PROMPT = "debug_rate_prompt"
         private const val STATE_SETTINGS_PAGE_OPEN = "settings_page_open"
     }
+
+    /** Full-page dialogs that may be open; they hide the chat's message strip. */
+    private val pageDialogs = mutableListOf<java.lang.ref.WeakReference<AlertDialog>>()
 
     private data class ModelDialogViews(
         val dialog: AlertDialog,
@@ -244,6 +251,7 @@ open class PocketChatActivity : AppCompatActivity(), ProFeatureLauncher {
     private lateinit var drawerChatsEmptyView: TextView
     private lateinit var drawerSessionsAdapter: DrawerSessionsAdapter
     private lateinit var chatRecyclerView: RecyclerView
+    private val ratingPrompt by lazy { RatingPromptTracker(this) }
     private lateinit var inputEditText: EditText
     private lateinit var modelLoadingCard: ModelLoadingCard
     private lateinit var toolbarSubtitleView: TextView
@@ -322,6 +330,7 @@ open class PocketChatActivity : AppCompatActivity(), ProFeatureLauncher {
     private lateinit var activeAttachmentRetry: MaterialButton
     private lateinit var activeAttachmentCancel: MaterialButton
     private lateinit var activeAttachmentDetach: MaterialButton
+    private lateinit var activeAttachmentIcon: ImageView
     private lateinit var statusView: TextView
     private lateinit var transientMessageView: TextView
     private var speechInput: SpeechInput? = null
@@ -361,6 +370,12 @@ open class PocketChatActivity : AppCompatActivity(), ProFeatureLauncher {
     private var autoScrollDuringGeneration = false
     private var autoScrollPendingFinalUpdate = false
     private var wasGenerating = false
+    private var shownChatLoadId = 0
+    private var shownNotice: ChatNotice? = null
+    private var wasLeft = false
+    private var wasFollowingWhenLeft = false
+    private var turnWhenLeft: ChatTurn? = null
+    private var followReturnUntilMillis = 0L
     private var modelOperationStatusMessage: String? = null
     private var activeDownloadModelId: String? = null
     private var activeDownloadModelName: String? = null
@@ -628,6 +643,7 @@ open class PocketChatActivity : AppCompatActivity(), ProFeatureLauncher {
         activeAttachmentRetry = findViewById(R.id.activeAttachmentRetry)
         activeAttachmentCancel = findViewById(R.id.activeAttachmentCancel)
         activeAttachmentDetach = findViewById(R.id.activeAttachmentDetach)
+        activeAttachmentIcon = findViewById(R.id.activeAttachmentIcon)
         statusView = findViewById(R.id.statusView)
         modelLoadingCard = findViewById(R.id.modelLoadingCard)
         modelLoadingCard.onHidden = { lastChatState?.let { updateChatGreeting(it) } }
@@ -685,6 +701,11 @@ open class PocketChatActivity : AppCompatActivity(), ProFeatureLauncher {
         chatAdapter.registerAdapterDataObserver(chatAdapterObserver)
         applyTypography(statusView, sendButton, stopButton)
         updateMicRecordingState(false)
+        chatRecyclerView.addOnLayoutChangeListener { _, _, top, _, bottom, _, oldTop, _, oldBottom ->
+            if (bottom - top < oldBottom - oldTop && SystemClock.elapsedRealtime() < followReturnUntilMillis) {
+                scrollChatToLatest()
+            }
+        }
         chatRecyclerView.addOnScrollListener(object : RecyclerView.OnScrollListener() {
             override fun onScrollStateChanged(recyclerView: RecyclerView, newState: Int) {
                 super.onScrollStateChanged(recyclerView, newState)
@@ -749,6 +770,8 @@ open class PocketChatActivity : AppCompatActivity(), ProFeatureLauncher {
         val retainedController = retainedState.chatController
         if (retainedController != null && currentModel != null) {
             chatController = retainedController
+            // Already shown before the screen was rebuilt.
+            shownNotice = retainedController.state.value.notice
             SharedChatControllerRegistry.register(currentModel!!.id, retainedController)
             toolbarSubtitleView.text = currentModel?.displayName ?: getString(R.string.model_picker_empty_subtitle)
             thinkingToggle.isChecked = retainedController.isThinkingEnabled()
@@ -792,6 +815,7 @@ open class PocketChatActivity : AppCompatActivity(), ProFeatureLauncher {
 
         chatRecyclerView.post {
             LegalDialogs.showConsentIfNeeded(this, LegalConsentStore(this))
+            if (savedInstanceState == null) offerModelFileUpdate()
         }
 
         TranslatorFeature.chatHost = translatorHost
@@ -800,9 +824,14 @@ open class PocketChatActivity : AppCompatActivity(), ProFeatureLauncher {
 
     override fun onResume() {
         super.onResume()
+        if (BuildConfig.DEBUG && intent?.getBooleanExtra(EXTRA_DEBUG_RATE_PROMPT, false) == true) {
+            intent.removeExtra(EXTRA_DEBUG_RATE_PROMPT)
+            ratingPrompt.forceNext = true
+        }
         updateKeepScreenOn()
         // Tries may have been used in the Translator or Image tools screens.
         refreshProBadges()
+        proGate.onMainScreenShown(this)
     }
 
     /** Keeps the screen on while the context test or the LAN server runs, so the phone doesn't lock mid-way. */
@@ -814,7 +843,23 @@ open class PocketChatActivity : AppCompatActivity(), ProFeatureLauncher {
         }
     }
 
+    override fun onStart() {
+        super.onStart()
+        if (!wasLeft) return
+        wasLeft = false
+        val state = chatController?.state?.value ?: return
+        // A reply that arrived or kept streaming while away was never scrolled to.
+        if (wasFollowingWhenLeft && (state.isGenerating || state.transcript.lastOrNull() != turnWhenLeft)) {
+            // The keyboard can come back a moment later and cover the end again.
+            followReturnUntilMillis = SystemClock.elapsedRealtime() + KEYBOARD_RETURN_MILLIS
+            scrollChatToLatest()
+        }
+    }
+
     override fun onStop() {
+        wasLeft = true
+        wasFollowingWhenLeft = autoScrollDuringGeneration || !chatRecyclerView.canScrollVertically(1)
+        turnWhenLeft = chatController?.state?.value?.transcript?.lastOrNull()
         pendingDictationRecordingStart = false
         discardDictationRecording()
         super.onStop()
@@ -2621,7 +2666,11 @@ open class PocketChatActivity : AppCompatActivity(), ProFeatureLauncher {
         row(R.drawable.ic_doc_20, R.string.plus_menu_document, false) {
             attachment {
                 documentPickerLauncher.launch(
-                    arrayOf("application/pdf", "text/*", "application/json", "application/xml", "application/yaml")
+                    // Many file apps report .md files as octet-stream; the importer checks the extension.
+                    arrayOf(
+                        "application/pdf", "text/*", "text/markdown", "application/json", "application/xml",
+                        "application/yaml", "application/octet-stream"
+                    )
                 )
             }
         }
@@ -3237,29 +3286,12 @@ open class PocketChatActivity : AppCompatActivity(), ProFeatureLauncher {
     private fun renderActiveAttachment() {
         if (!::activeAttachmentContainer.isInitialized) return
         val descriptor = activeAttachment
-        val compactReadyAudio = descriptor?.kind == AttachmentKind.AUDIO &&
-            descriptor.status == AttachmentStatus.READY &&
-            !attachmentImportInProgress
-        val containerParams = activeAttachmentContainer.layoutParams
-        containerParams.width = if (compactReadyAudio) {
-            ViewGroup.LayoutParams.WRAP_CONTENT
-        } else {
-            ViewGroup.LayoutParams.MATCH_PARENT
-        }
-        activeAttachmentContainer.layoutParams = containerParams
-        val textParams = activeAttachmentText.layoutParams as LinearLayout.LayoutParams
-        textParams.width = if (compactReadyAudio) {
-            ViewGroup.LayoutParams.WRAP_CONTENT
-        } else {
-            0
-        }
-        textParams.weight = if (compactReadyAudio) 0f else 1f
-        activeAttachmentText.layoutParams = textParams
-        activeAttachmentContainer.setBackgroundResource(
-            if (compactReadyAudio) R.drawable.bg_active_audio_attachment else R.drawable.bg_image_input_chip
-        )
-        activeAttachmentText.setTextColor(
-            if (compactReadyAudio) resolveThemeColor(R.attr.colorOnAccent) else resolveThemeColor(R.attr.colorInputText)
+        activeAttachmentIcon.setImageResource(
+            when (descriptor?.kind) {
+                AttachmentKind.AUDIO -> R.drawable.ic_mic_24
+                AttachmentKind.PDF, AttachmentKind.TEXT -> R.drawable.ic_doc_20
+                else -> R.drawable.ic_attach_file_24
+            }
         )
         activeAttachmentContainer.visibility = if (attachmentImportInProgress || descriptor != null) {
             View.VISIBLE
@@ -3285,10 +3317,9 @@ open class PocketChatActivity : AppCompatActivity(), ProFeatureLauncher {
                 descriptor.errorMessage.orEmpty()
             )
             descriptor.status == AttachmentStatus.PROCESSING ->
-                getString(R.string.attachment_using, attachmentDisplayName(descriptor)) + " · " +
+                attachmentDisplayName(descriptor) + " · " +
                     if (activeAttachmentWorkState == androidx.work.WorkInfo.State.ENQUEUED) "Queued…" else "Transcribing…"
-            else -> getString(R.string.attachment_using, attachmentDisplayName(descriptor)) + " · " +
-                getString(R.string.attachment_ready)
+            else -> attachmentDisplayName(descriptor)
         }
     }
 
@@ -3380,10 +3411,11 @@ open class PocketChatActivity : AppCompatActivity(), ProFeatureLauncher {
                 if (row != null && downloadRowModelId == state.modelId && row.first.isAttachedToWindow) {
                     updateProgressBar(row.first, activeDownloadBytes, activeDownloadTotalBytes)
                     row.second.text = formatDownloadProgressText(activeDownloadBytes, activeDownloadTotalBytes)
-                    updateDownloadSheet()
                 } else {
                     refreshModelSelectionDialog()
                 }
+                // The progress sheet can be open from the chat picker without the Models screen.
+                updateDownloadSheet()
                 if (chatController == null) {
                     renderNoControllerState(modelOperationStatusMessage.orEmpty(), preserveTranscript = true)
                 }
@@ -3401,6 +3433,15 @@ open class PocketChatActivity : AppCompatActivity(), ProFeatureLauncher {
                 showTransientMessage(getString(R.string.download_notification_complete, state.modelName))
 
                 ModelDownloadStateStore.clearTerminalState(state.modelId)
+                // With no chat model loaded yet, start the one that just finished downloading.
+                if (chatController == null) {
+                    ModelRegistry.findById(state.modelId)?.let { handleModelSelection(it) }
+                } else if (currentModel?.id == state.modelId &&
+                    chatController?.state?.value?.isGenerating == false && !LanServerFeature.isRunning()
+                ) {
+                    // The loaded model's file was replaced; load the new one.
+                    reloadCurrentModelAfterRuntimeSettings()
+                }
             }
 
             is ModelDownloadState.Failed -> {
@@ -3774,6 +3815,12 @@ open class PocketChatActivity : AppCompatActivity(), ProFeatureLauncher {
         }
         if (lastGemmaDirectImageInputAvailable != gemmaDirectAvailable) {
             lastGemmaDirectImageInputAvailable = gemmaDirectAvailable
+            // Native image input is preferred whenever the model supports it; OCR stays the fallback.
+            if (gemmaDirectAvailable && currentImageInputMode != ImageInputMode.GEMMA_DIRECT) {
+                currentImageInputMode = ImageInputMode.GEMMA_DIRECT
+                modelSelectionStore.saveSelectedImageInputMode(ImageInputMode.GEMMA_DIRECT)
+                updateModelSelectorLabel()
+            }
             updateImageInputButtonDescriptions()
             refreshModelSelectionDialog()
         }
@@ -3816,8 +3863,9 @@ open class PocketChatActivity : AppCompatActivity(), ProFeatureLauncher {
         }
         statusView.text = effectiveStatus
         val greetingShows = state.isReady && !state.isGenerating && state.transcript.isEmpty()
+        // A failed reply removes its bubble, so its error must stay visible under the chat.
         val showInlineStatus = effectiveStatus.isNotBlank() && !greetingShows &&
-            (state.transcript.isEmpty() || !state.isReady)
+            (state.transcript.isEmpty() || !state.isReady || effectiveStatus.startsWith("Error:"))
         val showLoadingCard = state.isLoading && !state.isReady && state.transcript.isEmpty() &&
             effectiveStatus == MODEL_LOADING_STATUS_MESSAGE
         if (showLoadingCard) {
@@ -3830,11 +3878,45 @@ open class PocketChatActivity : AppCompatActivity(), ProFeatureLauncher {
         statusView.visibility = if (showInlineStatus && !showLoadingCard) View.VISIBLE else View.GONE
         applyStatusBackground(effectiveStatus)
 
-        chatAdapter.submitTurns(state.transcript)
+        val chatOpened = state.transcript.isNotEmpty() &&
+            (chatAdapter.itemCount == 0 || state.chatLoadId != shownChatLoadId)
+        if (state.transcript.isNotEmpty()) shownChatLoadId = state.chatLoadId
+        chatAdapter.submitTurns(state.transcript, if (chatOpened) Runnable { scrollChatToLatest() } else null)
+        state.notice?.let { notice ->
+            if (shownNotice !== notice) {
+                shownNotice = notice
+                showTransientMessage(notice.message)
+            }
+        }
         wasGenerating = state.isGenerating
         if (generationFinished) {
             refreshDrawerSessions()
+            maybeAskForReview(state)
         }
+    }
+
+    /** After a good answer, shows the "Rate Pocket LLM" card when [RatingPromptPolicy] allows. */
+    private fun maybeAskForReview(state: ChatUiState) {
+        if (!resources.getBoolean(R.bool.show_rate_on_play)) return
+        val last = state.transcript.lastOrNull() ?: return
+        if (last.role != ChatRole.ASSISTANT || last.stopped || last.notice != null || last.text.isBlank()) return
+        if (!ratingPrompt.consumeAskAfterSuccess()) return
+        // Give the user a moment to read the answer before the card slides up.
+        chatRecyclerView.postDelayed({ if (!isFinishing && !isDestroyed) showRatePrompt() }, REVIEW_PROMPT_DELAY_MS)
+    }
+
+    /** "Rate on Google Play" opens the Play listing and ends the asks; "Not now" or swiping away waits. */
+    private fun showRatePrompt() {
+        val sheet = BottomSheetDialog(this)
+        val view = layoutInflater.inflate(R.layout.sheet_rate_prompt, null)
+        view.findViewById<View>(R.id.ratePromptRate).setOnClickListener {
+            ratingPrompt.markRated()
+            sheet.dismiss()
+            openPlayStorePage()
+        }
+        view.findViewById<View>(R.id.ratePromptLater).setOnClickListener { sheet.dismiss() }
+        sheet.setContentView(view)
+        sheet.show()
     }
 
     private fun showContextUsageDialog(state: ChatUiState) {
@@ -3880,6 +3962,8 @@ open class PocketChatActivity : AppCompatActivity(), ProFeatureLauncher {
             .setTitle(R.string.context_usage_description)
             .setView(view)
             .setPositiveButton(android.R.string.ok, null)
+            // Model settings holds the context length; saving there reloads the model and keeps this chat.
+            .setNegativeButton(R.string.context_usage_change) { _, _ -> showModelSettingsDialog() }
             .show()
     }
 
@@ -4115,6 +4199,16 @@ open class PocketChatActivity : AppCompatActivity(), ProFeatureLauncher {
         val recommendedTier = ModelTier.recommendedFor(this)
         val toDownload = notOnPhone.sortedBy { if (ModelTier.of(it) == recommendedTier) 0 else 1 }
         fun addDownloadRow(descriptor: ModelDescriptor) {
+            // A running download shows its progress here and reopens the progress sheet on tap.
+            if (activeDownloadModelId == descriptor.id) {
+                addRow(
+                    descriptor.displayName,
+                    formatDownloadProgressText(activeDownloadBytes, activeDownloadTotalBytes),
+                    initials = initialsOf(descriptor),
+                    actionText = getString(R.string.model_status_downloading)
+                ) { showDownloadSheet(descriptor) }
+                return
+            }
             val detail = listOfNotNull(
                 ModelTier.of(descriptor)?.let { getString(it.labelRes) },
                 descriptor.sizeLabel,
@@ -4125,7 +4219,10 @@ open class PocketChatActivity : AppCompatActivity(), ProFeatureLauncher {
                 detail,
                 initials = initialsOf(descriptor),
                 actionText = getString(R.string.model_action_download)
-            ) { startModelDownload(descriptor) }
+            ) {
+                startModelDownload(descriptor)
+                if (activeDownloadModelId == descriptor.id) showDownloadSheet(descriptor)
+            }
         }
         if (availableModels.isEmpty()) {
             addHeading(getString(R.string.model_sheet_empty_recommended))
@@ -4188,6 +4285,9 @@ open class PocketChatActivity : AppCompatActivity(), ProFeatureLauncher {
         popup.setOnShowListener {
             popup.behavior.skipCollapsed = true
             popup.behavior.state = com.google.android.material.bottomsheet.BottomSheetBehavior.STATE_EXPANDED
+            // Keep the slide-in but drop the window exit animation: while it plays, the closing sheet
+            // still takes touches, so a quick tap on the model chip right after closing was lost.
+            popup.window?.setWindowAnimations(0)
         }
         popup.show()
     }
@@ -4209,11 +4309,8 @@ open class PocketChatActivity : AppCompatActivity(), ProFeatureLauncher {
         dialog.setOnShowListener {
             dialog.window?.apply {
                 setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
-                val pageColor = resolveThemeColor(R.attr.colorAppBackground)
-                setBackgroundDrawable(ColorDrawable(pageColor))
                 setDimAmount(0f)
-                statusBarColor = pageColor
-                navigationBarColor = pageColor
+                fillScreenBehindSystemBars(resolveThemeColor(R.attr.colorAppBackground))
             }
         }
         dialogView.findViewById<View>(R.id.modelPickerBack).setOnClickListener { dialog.dismiss() }
@@ -4546,7 +4643,7 @@ open class PocketChatActivity : AppCompatActivity(), ProFeatureLauncher {
                 actionButton.visibility = View.VISIBLE
                 actionButton.text = descriptor.sizeLabel
                 actionButton.setIconResource(R.drawable.ic_download_16)
-                actionButton.isEnabled = activeDownloadModelId == null
+                actionButton.isEnabled = true
                 styleModelOption(actionButton, ModelOptionAction.DOWNLOAD)
                 actionButton.setOnClickListener {
                     onUseModel()
@@ -4570,17 +4667,27 @@ open class PocketChatActivity : AppCompatActivity(), ProFeatureLauncher {
                 modelLicense.url?.let { url -> setOnClickListener { openModelCard(url) } }
             }
         }
-        itemView.findViewById<TextView>(R.id.modelDeleteText).apply {
+        // Delete sits beside Use; deleting the model in use unloads it first (confirmDeleteModel asks).
+        itemView.findViewById<View>(R.id.modelDeleteButton).apply {
             visibility = if (isDownloaded && !isDownloadingThisModel) View.VISIBLE else View.GONE
             setOnClickListener { confirmDeleteModel(descriptor) }
         }
+        // The chevron hints that the row opens; it turns up while the details are shown.
+        val expandIcon: View = itemView.findViewById(R.id.modelExpandIcon)
+        expandIcon.visibility = if (isDownloadingThisModel) View.GONE else View.VISIBLE
+        fun showDetails(open: Boolean, animate: Boolean) {
+            detailsBox.visibility = if (open) View.VISIBLE else View.GONE
+            val angle = if (open) 180f else 0f
+            if (animate && animationsEnabled()) expandIcon.animate().rotation(angle).setDuration(180).start()
+            else expandIcon.rotation = angle
+        }
         // The recommended model opens its details by default, as in the mock-up.
-        if (recommended) detailsBox.visibility = View.VISIBLE
+        showDetails(recommended, animate = false)
         itemView.findViewById<View>(R.id.modelRowMain).setOnClickListener {
             if (isDownloadingThisModel) {
                 showDownloadSheet(descriptor)
             } else {
-                detailsBox.visibility = if (detailsBox.visibility == View.VISIBLE) View.GONE else View.VISIBLE
+                showDetails(detailsBox.visibility != View.VISIBLE, animate = true)
             }
         }
 
@@ -4700,9 +4807,13 @@ open class PocketChatActivity : AppCompatActivity(), ProFeatureLauncher {
         })
 
         val settingsPage = findViewById<View>(R.id.settingsPage)
+        // The screen background shows behind the transparent system bars; while Settings is open
+        // it takes the page colour so the bars match the page instead of the chat background.
+        val screenBackground = drawerLayout.background
         val backCallback = object : androidx.activity.OnBackPressedCallback(false) {
             override fun handleOnBackPressed() {
                 settingsPage.visibility = View.GONE
+                drawerLayout.background = screenBackground
                 settingsPageOpen = false
                 isEnabled = false
             }
@@ -4711,6 +4822,7 @@ open class PocketChatActivity : AppCompatActivity(), ProFeatureLauncher {
         fun openSettingsPage() {
             refreshSettingsPage()
             settingsPage.visibility = View.VISIBLE
+            drawerLayout.background = ColorDrawable(resolveThemeColor(R.attr.colorAppBackground))
             settingsPageOpen = true
             backCallback.isEnabled = true
         }
@@ -5093,7 +5205,14 @@ open class PocketChatActivity : AppCompatActivity(), ProFeatureLauncher {
         val isFailedModel = modelLoadCoordinator.record?.let {
             it.modelId == descriptor.id && it.phase == ModelLoadPhase.FAILED
         } == true
-        if (currentModel?.id == descriptor.id && !isFailedModel) {
+        val isLoadedModel = currentModel?.id == descriptor.id && !isFailedModel
+        if (isLoadedModel && LanServerFeature.isRunning()) {
+            offerStopLanServer { confirmDeleteModel(descriptor) }
+            return
+        }
+        if (isLoadedModel && (chatController?.state?.value?.isGenerating == true ||
+                chatController?.state?.value?.isLoading == true || modelPreparationJob?.isActive == true)
+        ) {
             showTransientMessage(getString(R.string.delete_model_current_blocked))
             return
         }
@@ -5102,16 +5221,29 @@ open class PocketChatActivity : AppCompatActivity(), ProFeatureLauncher {
             return
         }
 
+        val confirmation = if (isLoadedModel) {
+            getString(R.string.delete_model_loaded_confirmation, descriptor.displayName)
+        } else {
+            getString(R.string.delete_model_confirmation, descriptor.displayName)
+        }
         val dialog = MaterialAlertDialogBuilder(this)
             .setTitle(getString(R.string.delete_model))
-            .setMessage(getString(R.string.delete_model_confirmation, descriptor.displayName))
+            .setMessage(confirmation)
             .setNegativeButton(android.R.string.cancel, null)
             .setPositiveButton(getString(R.string.delete)) { _, _ ->
+                if (isLoadedModel) {
+                    // Close the engine first so it no longer reads the files being deleted.
+                    cancelCurrentInitializationMarker()
+                    controllerStateJob?.cancel()
+                    chatController?.let { SharedChatControllerRegistry.clearIf(it); it.close() }
+                    chatController = null
+                    retainedState.chatController = null
+                }
                 if (modelFileResolver.deleteDownloadedModel(descriptor)) {
                     // Custom and Hugging Face entries live in their model folder, so deleting removes them.
                     ModelRegistry.loadCustomModels(this)
                     ImageGenFeature.instance?.loadCustomModels(this)
-                    if (isFailedModel) {
+                    if (isFailedModel || isLoadedModel) {
                         controllerStateJob?.cancel()
                         chatController?.close()
                         chatController = null
@@ -5127,6 +5259,8 @@ open class PocketChatActivity : AppCompatActivity(), ProFeatureLauncher {
                     showTransientMessage(getString(R.string.model_deleted_message, descriptor.displayName))
                 } else {
                     showTransientMessage(getString(R.string.delete_model_failed, descriptor.displayName))
+                    // The files are still there, so load the model again instead of leaving the chat without one.
+                    if (isLoadedModel) requestModelLoad(descriptor, activeChatSnapshot = null)
                 }
             }
             .create()
@@ -5135,6 +5269,33 @@ open class PocketChatActivity : AppCompatActivity(), ProFeatureLauncher {
             applyDeleteConfirmationButtonColors(dialog)
         }
         dialog.show()
+    }
+
+    /** The LAN server holds the loaded model; offer to stop it, then run [then] once it has stopped. */
+    private fun offerStopLanServer(then: () -> Unit) {
+        MaterialAlertDialogBuilder(this)
+            .setTitle(R.string.lan_server_stop_offer_title)
+            .setMessage(R.string.lan_server_stop_offer_message)
+            .setNegativeButton(android.R.string.cancel, null)
+            .setPositiveButton(R.string.lan_server_stop_offer_confirm) { _, _ ->
+                LanServerFeature.stop(this)
+                val started = SystemClock.elapsedRealtime()
+                val waitForStop = object : Runnable {
+                    override fun run() {
+                        if (isDestroyed) return
+                        when {
+                            !LanServerFeature.isRunning() -> {
+                                updateKeepScreenOn()
+                                then()
+                            }
+                            SystemClock.elapsedRealtime() - started < 5_000L -> chatRecyclerView.postDelayed(this, 100L)
+                            else -> showTransientMessage(getString(R.string.lan_server_stop_slow))
+                        }
+                    }
+                }
+                chatRecyclerView.post(waitForStop)
+            }
+            .show()
     }
 
     private fun applyDeleteConfirmationButtonColors(dialog: AlertDialog) {
@@ -5153,7 +5314,7 @@ open class PocketChatActivity : AppCompatActivity(), ProFeatureLauncher {
         val isAvailable = modelFileResolver.isModelAvailable(descriptor)
         if (isAvailable) {
             if (LanServerFeature.isRunning()) {
-                showTransientMessage(getString(R.string.lan_server_model_switch_blocked))
+                offerStopLanServer { handleModelSelection(descriptor) }
                 return
             }
             if (chatController?.state?.value?.isGenerating == true ||
@@ -5170,7 +5331,7 @@ open class PocketChatActivity : AppCompatActivity(), ProFeatureLauncher {
         }
 
         if (activeDownloadModelId != null) {
-            showTransientMessage(getString(R.string.model_download_already_running))
+            showDownloadRunningNotice()
             return
         }
 
@@ -5217,6 +5378,10 @@ open class PocketChatActivity : AppCompatActivity(), ProFeatureLauncher {
         val controller = chatController ?: return
         val last = controller.state.value.transcript.lastOrNull { it.isUser && !it.isImage && !it.isAttachment } ?: return
         if (controller.state.value.isGenerating) return
+        if (controller.state.value.transcript.lastOrNull()?.notice?.noReply == true) {
+            controller.retryUnanswered()
+            return
+        }
         controller.sendPrompt(last.text, last.displayText ?: last.text)
     }
 
@@ -5237,9 +5402,76 @@ open class PocketChatActivity : AppCompatActivity(), ProFeatureLauncher {
         }
     }
 
+    /** Asks users who still run a replaced model file to download the corrected one. */
+    private fun offerModelFileUpdate() {
+        if (isFinishing || !LegalConsentStore(this).hasAcceptedCurrentVersion()) return
+        if (ModelDownloadStateStore.state.value is ModelDownloadState.Running) return
+        if (chatController?.state?.value?.isGenerating == true) return
+        val prompt = ModelUpdatePromptStore(this)
+        val descriptor = ModelRegistry.all.firstOrNull {
+            modelFileResolver.hasOutdatedFile(it) && !prompt.isKept(it)
+        } ?: return
+        MaterialAlertDialogBuilder(this)
+            .setTitle(R.string.model_update_title)
+            .setMessage(getString(R.string.model_update_message, descriptor.displayName, descriptor.sizeLabel))
+            .setPositiveButton(R.string.model_update_replace) { _, _ -> replaceModelFile(descriptor) }
+            .setNegativeButton(R.string.model_update_later, null)
+            .setNeutralButton(R.string.model_update_keep) { _, _ -> prompt.keep(descriptor) }
+            .show()
+    }
+
+    /** Downloads next to the old file, which is deleted afterwards; deletes it first only if space is short. */
+    private fun replaceModelFile(descriptor: ModelDescriptor) {
+        if (activeDownloadModelId != null ||
+            modelPreflightChecker.checkDownload(descriptor).kind != ModelPreflightKind.BLOCKED
+        ) {
+            startModelDownload(descriptor)
+            return
+        }
+        val freed = modelFileResolver.outdatedBytes(descriptor)
+        if (modelPreflightChecker.checkDownload(descriptor, freed).kind == ModelPreflightKind.BLOCKED) {
+            startModelDownload(descriptor)
+            return
+        }
+        MaterialAlertDialogBuilder(this)
+            .setTitle(R.string.model_update_space_title)
+            .setMessage(getString(R.string.model_update_space_message, descriptor.displayName))
+            .setNegativeButton(android.R.string.cancel, null)
+            .setPositiveButton(R.string.model_update_delete_first) { _, _ -> deleteOldFileAndDownload(descriptor) }
+            .show()
+    }
+
+    private fun deleteOldFileAndDownload(descriptor: ModelDescriptor) {
+        val isLoadedModel = currentModel?.id == descriptor.id
+        if (isLoadedModel && LanServerFeature.isRunning()) {
+            offerStopLanServer { deleteOldFileAndDownload(descriptor) }
+            return
+        }
+        if (isLoadedModel && (chatController?.state?.value?.isGenerating == true ||
+                chatController?.state?.value?.isLoading == true || modelPreparationJob?.isActive == true)
+        ) {
+            showTransientMessage(getString(R.string.delete_model_current_blocked))
+            return
+        }
+        if (isLoadedModel) {
+            // Close the engine first so it no longer reads the file being deleted.
+            cancelCurrentInitializationMarker()
+            controllerStateJob?.cancel()
+            chatController?.let { SharedChatControllerRegistry.clearIf(it); it.close() }
+            chatController = null
+            retainedState.chatController = null
+        }
+        // The old file is gone before the download ends, so the service is told it is a replacement.
+        ModelUpdatePromptStore(this).markReplacing(descriptor)
+        if (modelFileResolver.deleteReplacedFiles(descriptor)) {
+            ContextMemoryGuard(this).clearLearnedLimit(descriptor.id)
+        }
+        startModelDownload(descriptor)
+    }
+
     private fun startModelDownload(descriptor: ModelDescriptor) {
         if (activeDownloadModelId != null) {
-            showTransientMessage(getString(R.string.model_download_already_running))
+            showDownloadRunningNotice()
             return
         }
 
@@ -5285,6 +5517,17 @@ open class PocketChatActivity : AppCompatActivity(), ProFeatureLauncher {
                 )
             )
         }
+    }
+
+    /** One download runs at a time; say which one and let the user cancel it. */
+    private fun showDownloadRunningNotice() {
+        val runningName = ModelRegistry.findById(activeDownloadModelId)?.displayName
+            ?: getString(R.string.model_download_running_unknown)
+        MaterialAlertDialogBuilder(this)
+            .setMessage(getString(R.string.model_download_running_notice, runningName))
+            .setNegativeButton(R.string.model_download_running_cancel) { _, _ -> cancelModelDownload() }
+            .setPositiveButton(android.R.string.ok, null)
+            .show()
     }
 
     private fun cancelModelDownload() {
@@ -5525,8 +5768,11 @@ open class PocketChatActivity : AppCompatActivity(), ProFeatureLauncher {
         stopGlowAnimator = null
         stopButton.elevation = 0f
         if (!on) return
-        stopButton.outlineSpotShadowColor = resolveThemeColor(R.attr.colorSendFill)
-        stopButton.outlineAmbientShadowColor = resolveThemeColor(R.attr.colorSendFill)
+        // Shadow colours exist from Android 9; older versions keep the default shadow.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            stopButton.outlineSpotShadowColor = resolveThemeColor(R.attr.colorSendFill)
+            stopButton.outlineAmbientShadowColor = resolveThemeColor(R.attr.colorSendFill)
+        }
         stopGlowAnimator = android.animation.ValueAnimator.ofFloat(2f, 7f).apply {
             duration = 1100L
             repeatCount = android.animation.ValueAnimator.INFINITE
@@ -5663,7 +5909,9 @@ open class PocketChatActivity : AppCompatActivity(), ProFeatureLauncher {
 
     /** Opens the app's Google Play page: the Play Store app if present, else the browser. */
     private fun openPlayStorePage() {
+        // Aimed at the Play Store, so phones with a second store (Galaxy Store) skip the "Open with" chooser.
         val market = Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=$PLAY_PACKAGE"))
+            .setPackage("com.android.vending")
         runCatching { startActivity(market) }.onFailure {
             runCatching {
                 startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://play.google.com/store/apps/details?id=$PLAY_PACKAGE")))
@@ -5757,7 +6005,7 @@ open class PocketChatActivity : AppCompatActivity(), ProFeatureLauncher {
         }
 
         if (editingActiveModel && LanServerFeature.isRunning()) {
-            showTransientMessage(getString(R.string.model_settings_lan_blocked))
+            offerStopLanServer { showModelSettingsDialog(descriptor) }
             return
         }
 
@@ -5905,32 +6153,10 @@ open class PocketChatActivity : AppCompatActivity(), ProFeatureLauncher {
         val dialog = dialogBuilder
             .setView(dialogView)
             .create()
-        dialog.setOnShowListener {
-            dialog.window?.apply {
-                setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
-                val pageColor = resolveThemeColor(R.attr.colorAppBackground)
-                setBackgroundDrawable(ColorDrawable(pageColor))
-                statusBarColor = pageColor
-                navigationBarColor = pageColor
-                setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
-            }
-        }
+        clipSettingsCards(dialogView)
         dialogView.findViewById<View>(R.id.modelSettingsBack).setOnClickListener { dialog.dismiss() }
 
         // Chat memory in plain words; the exact token count stays in Advanced.
-        val advancedToggle: TextView = dialogView.findViewById(R.id.modelAdvancedToggle)
-        val advancedSection: View = dialogView.findViewById(R.id.modelAdvancedSection)
-        fun renderAdvancedToggle() {
-            val open = advancedSection.visibility == View.VISIBLE
-            val tokens = contextLengthInput.text.toString().trim().toIntOrNull()
-            val summary = if (tokens != null) getString(R.string.model_advanced_tokens, tokens) else ""
-            advancedToggle.text = getString(R.string.model_advanced_label) + " " + summary.trim() + if (open) " ‹" else " ›"
-        }
-        advancedToggle.setOnClickListener {
-            advancedSection.visibility = if (advancedSection.visibility == View.VISIBLE) View.GONE else View.VISIBLE
-            renderAdvancedToggle()
-        }
-        renderAdvancedToggle()
         val memoryGroup: MaterialButtonToggleGroup = dialogView.findViewById(R.id.modelMemoryGroup)
         val memoryShortValue = 2048.coerceIn(minContextLength, maxContextLength)
         val memoryStandardValue = minOf(8192, deviceContextLimit).coerceIn(minContextLength, maxContextLength)
@@ -5957,9 +6183,14 @@ open class PocketChatActivity : AppCompatActivity(), ProFeatureLauncher {
         contextLengthInput.addTextChangedListener(object : TextWatcher {
             override fun beforeTextChanged(t: CharSequence?, a: Int, b: Int, c: Int) = Unit
             override fun onTextChanged(t: CharSequence?, a: Int, b: Int, c: Int) = Unit
-            override fun afterTextChanged(t: Editable?) { if (!syncingMemory) syncMemoryGroup(); renderAdvancedToggle() }
+            override fun afterTextChanged(t: Editable?) { if (!syncingMemory) syncMemoryGroup(); contextLengthInput.error = null }
         })
         syncMemoryGroup()
+        if (descriptor is OnnxQwenSpec) {
+            memoryGroup.visibility = View.GONE
+            dialogView.findViewById<TextView>(R.id.modelMemoryHint).text =
+                getString(R.string.model_memory_fixed_small, minContextLength, maxContextLength)
+        }
         val editInstruction: TextView = dialogView.findViewById(R.id.modelInstructionEdit)
         editInstruction.setOnClickListener {
             instructionInput.maxLines = 12
@@ -5995,15 +6226,29 @@ open class PocketChatActivity : AppCompatActivity(), ProFeatureLauncher {
             }
         }
 
+        // This page covers the chat, so its messages show here, not in the chat's message strip.
+        fun pageMessage(message: String) = Toast.makeText(this, message, Toast.LENGTH_LONG).show()
         val contextTestButton: Button = dialogView.findViewById(R.id.modelContextTestButton)
-        contextTestButton.visibility = if (ContextProbeFeature.isAvailable && descriptor !is OnnxQwenSpec && descriptor !is GgufSpec) View.VISIBLE else View.GONE
+        val canProbe = ContextProbeFeature.isAvailable && descriptor !is OnnxQwenSpec && descriptor !is GgufSpec
+        // Shown whenever the test exists; GGUF models cannot run it yet, so it is greyed out with a note.
+        contextTestButton.visibility = if (ContextProbeFeature.isAvailable && descriptor !is OnnxQwenSpec) View.VISIBLE else View.GONE
+        dialogView.findViewById<View>(R.id.modelContextTestNote).visibility =
+            if (contextTestButton.visibility == View.VISIBLE && !canProbe) View.VISIBLE else View.GONE
         contextTestButton.setOnClickListener {
+            if (!canProbe) {
+                MaterialAlertDialogBuilder(this)
+                    .setTitle(R.string.context_probe_button)
+                    .setMessage(getString(R.string.context_probe_gguf_message, estimatedDeviceLimit))
+                    .setPositiveButton(android.R.string.ok, null)
+                    .show()
+                return@setOnClickListener
+            }
             if (LanServerFeature.isRunning()) {
-                showTransientMessage(getString(R.string.model_settings_lan_blocked))
+                offerStopLanServer { contextTestButton.performClick() }
                 return@setOnClickListener
             }
             if (chatController?.state?.value?.isGenerating == true) {
-                showTransientMessage(getString(R.string.model_settings_generation_blocked))
+                pageMessage(getString(R.string.model_settings_generation_blocked))
                 return@setOnClickListener
             }
             ContextProbeFeature.instance?.onContextTestButtonClicked(contextProbeHost, descriptor) {
@@ -6016,25 +6261,27 @@ open class PocketChatActivity : AppCompatActivity(), ProFeatureLauncher {
         }
 
         saveButton.setOnClickListener {
-            val instruction = instructionInput.text.toString().trim()
-            if (instruction.isBlank()) {
-                showTransientMessage(getString(R.string.model_instruction_empty))
-                return@setOnClickListener
+            val typedInstruction = instructionInput.text.toString().trim()
+            // An empty instruction falls back to the model's default instead of blocking Save.
+            val instruction = typedInstruction.ifBlank { descriptor.defaultInstruction }
+            if (typedInstruction.isBlank()) {
+                instructionInput.setText(instruction)
+                pageMessage(getString(R.string.model_instruction_empty))
             }
 
-            val requestedContextLength = contextLengthInput.text.toString().trim().toIntOrNull()
-            if (
-                requestedContextLength == null ||
-                requestedContextLength !in minContextLength..maxContextLength
-            ) {
-                showTransientMessage(
-                    getString(
-                        R.string.model_context_length_invalid,
-                        minContextLength,
-                        maxContextLength
-                    )
-                )
+            val typedContextLength = contextLengthInput.text.toString().trim().toIntOrNull()
+            if (typedContextLength == null) {
+                // Shown on the field itself: the chat's message strip is hidden behind this page.
+                contextLengthInput.error = getString(R.string.model_context_length_invalid)
+                contextLengthInput.requestFocus()
                 return@setOnClickListener
+            }
+            // No hard block: a value outside what the model takes is saved at the nearest end of its range.
+            // Loading still caps the context at what this phone is expected to hold and steps down after a crash.
+            val requestedContextLength = typedContextLength.coerceIn(minContextLength, maxContextLength)
+            if (requestedContextLength != typedContextLength) {
+                contextLengthInput.setText(requestedContextLength.toString())
+                pageMessage(getString(R.string.model_context_length_clamped, requestedContextLength, minContextLength, maxContextLength))
             }
 
             val presetToSave = if (
@@ -6046,34 +6293,37 @@ open class PocketChatActivity : AppCompatActivity(), ProFeatureLauncher {
                 selectedPreset
             }
 
-            if (ModelRuntimeSettingsLimits.requiresMemoryWarning(requestedContextLength)) {
-                val warningDialog = MaterialAlertDialogBuilder(this)
+            // Warn only above what this phone is expected to hold for this model (a small model holds far more
+            // than a large one). Loading caps the context at that limit anyway, so this is advice, not a block.
+            if (descriptor !is OnnxQwenSpec &&
+                ModelRuntimeSettingsLimits.requiresMemoryWarning(requestedContextLength, estimatedDeviceLimit)
+            ) {
+                val message = getString(
+                    R.string.model_context_length_over_device_limit_message,
+                    estimatedDeviceLimit,
+                    requestedContextLength
+                )
+                val builder = MaterialAlertDialogBuilder(this)
                     .setTitle(R.string.model_context_length_warning_title)
-                    .setMessage(
-                        if (descriptor !is OnnxQwenSpec && requestedContextLength > estimatedDeviceLimit) {
-                            getString(
-                                R.string.model_context_length_over_device_limit_message,
-                                estimatedDeviceLimit,
-                                requestedContextLength
-                            )
-                        } else {
-                            getString(
-                                R.string.model_context_length_warning_message,
-                                ModelRuntimeSettingsLimits.HIGH_CONTEXT_WARNING_THRESHOLD,
-                                requestedContextLength
-                            )
-                        }
-                    )
-                    .setNegativeButton(android.R.string.cancel, null)
-                    .setPositiveButton(R.string.model_context_length_warning_continue) { _, _ ->
+                    .setMessage(if (canProbe) message + "\n\n" + getString(R.string.model_context_length_probe_hint) else message)
+                if (canProbe) {
+                    // Two buttons fit on one line; Back or a tap outside cancels.
+                    builder.setPositiveButton(R.string.context_probe_button_short) { _, _ -> contextTestButton.performClick() }
+                    builder.setNegativeButton(R.string.model_context_length_warning_continue) { _, _ ->
                         saveModelSettings(instruction, presetToSave, requestedContextLength)
                     }
-                    .create()
+                } else {
+                    builder.setNegativeButton(android.R.string.cancel, null)
+                    builder.setPositiveButton(R.string.model_context_length_warning_continue) { _, _ ->
+                        saveModelSettings(instruction, presetToSave, requestedContextLength)
+                    }
+                }
+                val warningDialog = builder.create()
                 warningDialog.setOnShowListener {
+                    // Amber, not red: a hint about memory, not an error.
+                    val amber = if (currentSettings.isDark(this)) R.color.state_warn else R.color.pro_gold_ink
                     warningDialog.findViewById<TextView>(androidx.appcompat.R.id.alertTitle)
-                        ?.setTextColor(ContextCompat.getColor(this, R.color.delete_red))
-                    warningDialog.getButton(AlertDialog.BUTTON_POSITIVE)
-                        ?.setTextColor(resolveThemeColor(R.attr.colorAssistantText))
+                        ?.setTextColor(ContextCompat.getColor(this, amber))
                 }
                 warningDialog.show()
             } else {
@@ -6081,7 +6331,7 @@ open class PocketChatActivity : AppCompatActivity(), ProFeatureLauncher {
             }
         }
 
-        showPanelDialog(dialog)
+        showFullScreenDialog(dialog, adjustResize = true)
     }
 
     private fun reloadCurrentModelAfterRuntimeSettings() {
@@ -6097,18 +6347,26 @@ open class PocketChatActivity : AppCompatActivity(), ProFeatureLauncher {
         requestModelLoad(descriptor, activeChatSnapshot)
     }
 
-    /** Settings pages open as a full page in the app's own background instead of a floating card. */
-    private fun showFullScreenDialog(dialog: AlertDialog) {
-        dialog.setOnShowListener {
-            dialog.window?.apply {
-                setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
-                val pageColor = resolveThemeColor(R.attr.colorAppBackground)
-                setBackgroundDrawable(ColorDrawable(pageColor))
-                statusBarColor = pageColor
-                navigationBarColor = pageColor
-            }
-        }
+    /**
+     * Settings pages open as a full page in the app's own background instead of a floating card.
+     * The window is sized and coloured right after show(), before its first frame, so it slides in
+     * at full size instead of appearing as a card and then stretching.
+     */
+    private fun showFullScreenDialog(dialog: AlertDialog, adjustResize: Boolean = false) {
+        dialog.window?.setWindowAnimations(R.style.PageSlideAnimation)
         dialog.show()
+        pageDialogs.add(java.lang.ref.WeakReference(dialog))
+        dialog.window?.apply {
+            setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+            if (adjustResize) setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
+            fillScreenBehindSystemBars(resolveThemeColor(R.attr.colorAppBackground), imePadding = adjustResize)
+        }
+    }
+
+    /** Section cards (tag "settings_card") clip their rows' ripple to the rounded corners. */
+    private fun clipSettingsCards(root: View) {
+        if (root.tag == "settings_card") root.clipToOutline = true
+        if (root is ViewGroup) for (i in 0 until root.childCount) clipSettingsCards(root.getChildAt(i))
     }
 
     private fun showPanelDialog(dialog: AlertDialog) {
@@ -6119,11 +6377,11 @@ open class PocketChatActivity : AppCompatActivity(), ProFeatureLauncher {
     /** Fills the single Settings page: rows open the detail screens, Appearance is live. */
     private fun bindSettingsPage() {
         findViewById<View>(R.id.settingsPersonalityRow).setOnClickListener { showModelSettingsDialog() }
-        findViewById<View>(R.id.settingsContextRow).setOnClickListener { showModelSettingsDialog() }
         findViewById<View>(R.id.settingsAboutRow).setOnClickListener { showAboutDialog() }
         findViewById<View>(R.id.settingsWebSearchHeader).visibility = if (WebSearchFeature.isAvailable) View.VISIBLE else View.GONE
         findViewById<View>(R.id.settingsWebSearchRow).apply {
-            visibility = if (WebSearchFeature.isAvailable) View.VISIBLE else View.GONE
+            // The row sits alone in its card, so the card hides with it.
+            (parent as View).visibility = if (WebSearchFeature.isAvailable) View.VISIBLE else View.GONE
             setOnClickListener { requireProOrTrial(ProFeature.WEB_SEARCH) { showManageWebSearchDialog() } }
         }
         findViewById<MaterialSwitch>(R.id.settingsThinkDefault).setOnCheckedChangeListener { _, checked ->
@@ -6168,14 +6426,15 @@ open class PocketChatActivity : AppCompatActivity(), ProFeatureLauncher {
         }
 
         // Background chips.
-        val backgroundRow: LinearLayout = findViewById(R.id.backgroundRow)
+        clipSettingsCards(findViewById(R.id.settingsPage))
+        // A wrapping chip group: the backgrounds take a second line instead of scrolling sideways.
+        val backgroundRow: ViewGroup = findViewById(R.id.backgroundRow)
         val activeColor = resolveThemeColor(androidx.appcompat.R.attr.colorPrimary)
         val lineColor = resolveThemeColor(R.attr.colorPocketOutline)
-        AppBackgroundOption.entries.forEachIndexed { index, option ->
+        AppBackgroundOption.entries.forEach { option ->
             val selected = option == currentSettings.background
             backgroundRow.addView(TextView(this).apply {
-                layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(36))
-                    .apply { if (index > 0) marginStart = dp(8) }
+                layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(36))
                 gravity = Gravity.CENTER
                 setPadding(dp(14), 0, dp(14), 0)
                 text = getString(option.labelResId)
@@ -6249,14 +6508,16 @@ open class PocketChatActivity : AppCompatActivity(), ProFeatureLauncher {
         findViewById<MaterialSwitch>(R.id.settingsThinkDefault).isChecked = settingsStore.loadThinkByDefault()
         val state = chatController?.state?.value
         val contextTokens = state?.contextWindowTokens ?: 0
-        // Small windows (the ONNX models use 512) would round down to "0K".
-        findViewById<TextView>(R.id.settingsContextValue).text = when {
+        // One row for the one dialog: personality, memory and context size. Small windows (the ONNX models use 512)
+        // would round down to "0K".
+        val context = when {
             contextTokens >= 1024 -> getString(R.string.settings_context_value, contextTokens / 1024)
             contextTokens > 0 -> getString(R.string.settings_context_value_small, contextTokens)
-            else -> getString(R.string.settings_context_none)
+            else -> null
         }
         findViewById<TextView>(R.id.settingsPersonalityValue).text =
-            currentModel?.displayName ?: getString(R.string.model_picker_empty_subtitle)
+            currentModel?.displayName?.let { name -> listOfNotNull(name, context).joinToString(" · ") }
+                ?: getString(R.string.model_picker_empty_subtitle)
     }
 
     /** Saves a theme change and rebuilds the screen; the Settings page opens again afterwards. */
@@ -6417,12 +6678,28 @@ open class PocketChatActivity : AppCompatActivity(), ProFeatureLauncher {
         if (message.isBlank() || !::transientMessageView.isInitialized || isDestroyed) {
             return
         }
+        // A full-page dialog covers the chat's message strip, so the message would never be seen.
+        pageDialogs.removeAll { it.get()?.isShowing != true }
+        if (pageDialogs.isNotEmpty() || modelDialogViews?.dialog?.isShowing == true) {
+            Toast.makeText(this, message, Toast.LENGTH_LONG).show()
+            return
+        }
 
         transientMessageView.removeCallbacks(hideTransientMessageRunnable)
         transientMessageView.text = message
         transientMessageView.visibility = View.VISIBLE
         transientMessageView.bringToFront()
         transientMessageView.postDelayed(hideTransientMessageRunnable, 1300L)
+    }
+
+    /** Shows the end of the newest turn, also when that turn is taller than the screen. */
+    private fun scrollChatToLatest() {
+        chatRecyclerView.post {
+            val lastPosition = chatAdapter.itemCount - 1
+            val layoutManager = chatRecyclerView.layoutManager as? LinearLayoutManager
+            // The large negative offset is pulled back so the last turn ends at the bottom edge.
+            if (lastPosition >= 0) layoutManager?.scrollToPositionWithOffset(lastPosition, -1_000_000)
+        }
     }
 
     private fun scrollChatToBottomIfNeeded() {

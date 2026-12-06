@@ -11,6 +11,7 @@ import com.google.ai.edge.litertlm.Contents
 import com.google.ai.edge.litertlm.Engine
 import com.google.ai.edge.litertlm.EngineConfig
 import com.google.ai.edge.litertlm.Message
+import com.google.ai.edge.litertlm.SamplerConfig
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ensureActive
@@ -18,6 +19,7 @@ import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.RandomAccessFile
+import kotlin.random.Random
 
 /** Shared LiteRT multimodal engine; custom models use no Gemma-specific thinking or tool directives. */
 class GemmaLiteRtBackend(
@@ -35,11 +37,19 @@ class GemmaLiteRtBackend(
         private const val THOUGHT_CHANNEL_NAME = "thought"
         private const val DEFAULT_MAX_NUM_IMAGES = 1
         private const val CPU_THREAD_COUNT = 4
+        // Google's generation_config for Gemma 4. The .litertlm files carry no sampler settings, and
+        // LiteRT-LM then always takes the likeliest token, which easily ends in a repeating reply.
+        private const val GEMMA_TOP_K = 64
+        private const val GEMMA_TOP_P = 0.95
+        private const val GEMMA_TEMPERATURE = 1.0
         private const val AUDIO_COMPATIBILITY_PREFS = "gemma_audio_compatibility"
     }
 
     private lateinit var engine: Engine
     private var conversation: Conversation? = null
+    private var runningOnGpu = false
+    private var forceCpu = false
+    private var nativeGenerationStarted = false
     private var directImageInputInitialized = false
     private var directAudioInputInitialized = false
     private var importedInputs: CustomModelCapabilities? = (spec as? CustomLiteRtSpec)?.detectedInputs
@@ -94,6 +104,7 @@ class GemmaLiteRtBackend(
             val initializedEngine = result.getOrNull()
             if (initializedEngine != null) {
                 engine = initializedEngine
+                runningOnGpu = attempt.backend is Backend.GPU
                 directImageInputInitialized = attempt.visionBackend != null
                 val audioVerified = attempt.audioBackend == null || verifyNativeAudioCompatibility(
                     attempt = attempt,
@@ -160,6 +171,33 @@ class GemmaLiteRtBackend(
         request: InferenceRequest,
         onPartial: (BackendResponse) -> Unit
     ): BackendResponse = withContext(Dispatchers.IO) {
+        var emitted = false
+        try {
+            streamReplyOnce(request) { response ->
+                emitted = true
+                onPartial(response)
+            }
+        } catch (error: Exception) {
+            // The GPU engine can load and still fail on the first reply (e.g. no OpenCL for the
+            // sampler). Reload on CPU once and retry, so the user gets an answer instead of nothing.
+            if (error is CancellationException || !runningOnGpu || !nativeGenerationStarted || emitted ||
+                !initializationPolicy.allowCpuFallback
+            ) throw error
+            Log.w(TAG, "GPU generation failed for ${spec.displayName}; reloading on CPU.", error)
+            close()
+            runningOnGpu = false
+            forceCpu = true
+            ModelLoadRecoveryStore(context).markGpuUnsafe(spec.id)
+            initialize()
+            streamReplyOnce(request, onPartial)
+        }
+    }
+
+    private suspend fun streamReplyOnce(
+        request: InferenceRequest,
+        onPartial: (BackendResponse) -> Unit
+    ): BackendResponse {
+        nativeGenerationStarted = false
         require(request.imageFilePaths.isEmpty() || supportsDirectImageInput) {
             "Direct image input is not available on this device/backend. Switch image input to OCR."
         }
@@ -184,7 +222,8 @@ class GemmaLiteRtBackend(
             initialHistory,
             request.thinkingEnabled,
             request.modelInstruction,
-            request.tools
+            request.tools,
+            chatSampler().takeIf { request.chatSampling }
         )
 
         val activeConversation = conversation
@@ -199,6 +238,7 @@ class GemmaLiteRtBackend(
             request.nativeAudioInputs
         )
         var externalToolCalls = emptyList<ExternalToolCall>()
+        nativeGenerationStarted = true
         activeConversation.sendMessageAsync(
             if (userTurn.isToolResult) userTurn.toLiteRtMessage() else messageForModel
         ).collect { message ->
@@ -234,7 +274,7 @@ class GemmaLiteRtBackend(
             request.copy(history = boundedHistory),
             textBuilder.toString() + thinkingBuilder.toString()
         )
-        BackendResponse(
+        return BackendResponse(
             text = textBuilder.toString(),
             thinkingText = thinkingBuilder.toString().takeIf { it.isNotBlank() },
             toolCalls = externalToolCalls
@@ -389,7 +429,8 @@ class GemmaLiteRtBackend(
         history: List<ChatTurn>,
         thinkingEnabled: Boolean,
         modelInstruction: String,
-        tools: List<ExternalToolDefinition> = emptyList()
+        tools: List<ExternalToolDefinition> = emptyList(),
+        sampler: SamplerConfig? = null
     ) {
         closeConversation()
         conversation = engine.createConversation(
@@ -400,9 +441,17 @@ class GemmaLiteRtBackend(
                 },
                 tools = externalToolProviders(if (capabilities.supportsNativeToolCalling) tools else emptyList()),
                 automaticToolCalling = false,
-                channels = if (spec is GemmaLiteRtSpec && thinkingEnabled) null else emptyList()
+                channels = if (spec is GemmaLiteRtSpec && thinkingEnabled) null else emptyList(),
+                samplerConfig = sampler
             )
         )
+    }
+
+    /** Null leaves other models on their own settings. A fresh seed lets a retry answer differently. */
+    private fun chatSampler(): SamplerConfig? = if (spec is GemmaLiteRtSpec) {
+        SamplerConfig(GEMMA_TOP_K, GEMMA_TOP_P, GEMMA_TEMPERATURE, Random.nextInt(Int.MAX_VALUE))
+    } else {
+        null
     }
 
     private fun buildSystemInstruction(thinkingEnabled: Boolean, modelInstruction: String): String {
@@ -453,7 +502,7 @@ class GemmaLiteRtBackend(
     private fun buildEngineInitAttempts(): List<EngineInitAttempt> {
         val attempts = mutableListOf<EngineInitAttempt>()
         val cpuBackend = Backend.CPU(numOfThreads = CPU_THREAD_COUNT)
-        if (initializationPolicy.cpuOnly) {
+        if (initializationPolicy.cpuOnly || forceCpu) {
             // A previous GPU load crashed the process in native code; never retry the GPU path.
             if (imageInputRequested || audioInputRequested) {
                 attempts += EngineInitAttempt(

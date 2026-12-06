@@ -20,9 +20,11 @@ import androidx.core.content.ContextCompat
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 
-/** Pro-only LAN server. Found by [LanServerFeature.instance] through reflection. */
+/** LAN server (free in every build). Found by [LanServerFeature.instance] through reflection. */
 object LanServerFeatureImpl : LanServerFeature {
     override fun isRunning(): Boolean = LanServerService.isRunning()
+
+    override fun stop(context: Context) = LanServerService.stop(context)
 
     override fun drawerState(context: Context): LanServerFeature.DrawerState =
         when (LanServerStateStore.read(context).status) {

@@ -20,7 +20,11 @@ data class ChatUiState(
     /** How [contextUsedTokens] splits into its parts; parts add up to it. */
     val contextBreakdown: ContextBreakdown = ContextBreakdown(),
     /** Answers that finished normally (not stopped, not failed) since the model loaded. */
-    val finishedAnswers: Int = 0
+    val finishedAnswers: Int = 0,
+    /** Changes when another saved or carried-over chat is put on screen. */
+    val chatLoadId: Int = 0,
+    /** Something to tell the user once; a new id means a new message. */
+    val notice: ChatNotice? = null
 )
 
 data class ContextBreakdown(

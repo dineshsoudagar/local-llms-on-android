@@ -27,6 +27,8 @@ data class ActiveChatSnapshot(
     val compaction: ChatCompaction? = null
 )
 
+data class ChatNotice(val id: Int, val message: String)
+
 class PersistentChatController(
     context: Context,
     private val modelDescriptor: ModelDescriptor,
@@ -47,6 +49,8 @@ class PersistentChatController(
         private const val MAX_SYNTHESIS_ROUNDS = 8
         private const val TAG = "PersistentChatController"
         private const val COMPACTING_STATUS_TEXT = "Summarizing earlier messages to stay within the context…"
+        private const val SUMMARY_FAILED_TEXT =
+            "Could not summarize earlier messages. The oldest ones are left out instead."
         private val TABLE_SEPARATOR_REGEX = Regex("^\\|?(?:\\s*:?-{3,}:?\\s*\\|)+\\s*:?-{3,}:?\\s*\\|?$")
         private val LATEX_DELIMITER_REGEX = Regex(
             """\\\[|\\\]|\\\(|\\\)|\${'$'}\${'$'}|(?<!\\)\${'$'}(?=\S*[A-Za-z\\_^{}=+\-*/<>])"""
@@ -321,8 +325,12 @@ class PersistentChatController(
     }
 
     suspend fun <T> withRuntimeLease(work: suspend () -> T): T {
-        check(generationJob == null && initializationJob == null) {
-            "Attachment processing cannot start while model work is active."
+        // A saved transcription job can reconnect while the model is still loading or replying.
+        // Wait for that work instead of failing. Both jobs only change on the main thread, so
+        // nothing new can start between the last check and the state update below.
+        while (true) {
+            val busy = listOfNotNull(initializationJob, generationJob).firstOrNull { it.isActive } ?: break
+            busy.join()
         }
         publishState(
             statusMessage = "Releasing the chat model for attachment processing…",
@@ -486,6 +494,24 @@ class PersistentChatController(
         return startGeneration(imageFilePaths, nativeAudioInputs, attachmentContext)
     }
 
+    /** Asks again for the message that got no reply, without adding it to the chat a second time. */
+    fun retryUnanswered(): Boolean {
+        if (generationJob != null || !_state.value.isReady) return false
+        val failed = committedTurns.lastOrNull()?.takeIf { it.notice?.noReply == true } ?: return false
+        if (committedTurns.getOrNull(committedTurns.lastIndex - 1)?.isUser != true) return false
+        // Pictures and files sit just before the user turn; the flag alone is lost when the chat is reopened.
+        val sentWithFiles = committedTurns.getOrNull(committedTurns.lastIndex - 2)
+            ?.let { it.isUser && (it.isImage || it.isAttachment) } == true
+        if (lastReplyUsedFiles || sentWithFiles) {
+            // The files of that send are deleted once it ends.
+            postNotice("Send the attachment again to retry.")
+            return false
+        }
+        committedTurns.remove(failed)
+        persistCurrentSession()
+        return startGeneration()
+    }
+
     suspend fun sendPromptAndAwait(text: String): BackendResponse {
         val generation = withContext(Dispatchers.Main.immediate) {
             if (!sendPrompt(text)) {
@@ -570,6 +596,10 @@ class PersistentChatController(
         currentGenerationImageFilePaths = imageFilePaths
         currentNativeAudioInputs = nativeAudioInputs
         currentAttachmentContext = attachmentContext
+        if (persistResult) {
+            lastReplyUsedFiles = imageFilePaths.isNotEmpty() || nativeAudioInputs.isNotEmpty() ||
+                attachmentContext != null
+        }
         val generationResult = CompletableDeferred<BackendResponse>()
         latestGenerationResult = generationResult
 
@@ -600,7 +630,10 @@ class PersistentChatController(
                             toolChoice = toolChoiceOverride,
                             parallelToolCalls = parallelToolCallsOverride,
                             allowWebTools = historyOverride == null && persistResult,
-                            templateKwargs = templateKwargs
+                            templateKwargs = templateKwargs,
+                            // API clients have already received what streamed, so it cannot be cut back.
+                            maxOutputChars = OutputGuard.REPLY_MAX_CHARS.takeIf { historyOverride == null },
+                            chatSampling = historyOverride == null
                         ),
                         onPartial = partialCallback@{ partial ->
                             if (generationId != currentGenerationId) {
@@ -646,15 +679,34 @@ class PersistentChatController(
                     text = response.text,
                     thinkingText = finalThinkingText,
                     thinkingDurationMillis = thinkingDurationMillis(finalThinkingText),
-                    tokensPerSecond = tokensPerSecond(response.text, finalThinkingText),
+                    // A cut reply no longer holds everything that was generated, so it has no speed.
+                    tokensPerSecond = tokensPerSecond(response.text, finalThinkingText)
+                        .takeIf { response.stoppedBy == null },
                     stopped = false,
                     renderAsMarkdown = true,
-                    isStreaming = false
+                    isStreaming = false,
+                    preResponseStatusText = null,
+                    notice = when {
+                        response.text.isBlank() -> when (response.stoppedBy) {
+                            OutputStop.LOOP -> ReplyNotice.NO_REPLY_LOOP
+                            OutputStop.LENGTH -> ReplyNotice.NO_REPLY_LENGTH
+                            null -> ReplyNotice.NO_REPLY
+                        }
+                        response.stoppedBy == OutputStop.LOOP -> ReplyNotice.LOOP
+                        response.stoppedBy == OutputStop.LENGTH -> ReplyNotice.LENGTH
+                        else -> null
+                    }
                 )
 
-                if (persistResult &&
-                    (finalAssistantTurn.text.isNotBlank() || !finalAssistantTurn.thinkingText.isNullOrBlank())
-                ) {
+                if (persistResult) {
+                    if (finalAssistantTurn.notice != null) {
+                        Log.w(
+                            TAG,
+                            "Reply of ${modelDescriptor.id}: ${finalAssistantTurn.notice} " +
+                                "(stopped by ${response.stoppedBy}, ${response.text.length} text and " +
+                                "${finalThinkingText?.length ?: 0} thinking characters)."
+                        )
+                    }
                     committedTurns += finalAssistantTurn
                     persistCurrentSession()
                 }
@@ -663,7 +715,7 @@ class PersistentChatController(
                 streamingAssistantTurn = null
                 resetLiveMarkdownState()
                 resetGenerationTimer()
-                if (response.text.isNotBlank()) finishedAnswers++
+                if (response.text.isNotBlank() && response.stoppedBy == null) finishedAnswers++
                 publishState(isGenerating = false)
                 outcome = Result.success(response)
             } catch (_: CancellationException) {
@@ -959,10 +1011,20 @@ class PersistentChatController(
         val contextTokens = modelRuntimeSettings.contextLengthTokens
         val promptTokens = backend.estimateSerializedPromptTokens(request)
         if (modelDescriptor is OnnxQwenSpec || !ContextMemoryBudget.isHighContextRun(contextTokens, promptTokens)) {
-            return backend.streamReply(request, onPartial)
+            return streamWatched(request, onPartial)
         }
         return contextGuard.tracked(modelDescriptor.id, contextTokens) {
-            backend.streamReply(request, onPartial)
+            streamWatched(request, onPartial)
+        }
+    }
+
+    private suspend fun streamWatched(
+        request: InferenceRequest,
+        onPartial: (BackendResponse) -> Unit
+    ): BackendResponse {
+        val maxChars = request.maxOutputChars ?: return backend.streamReply(request, onPartial)
+        return streamGuarded(maxChars, backend::cancelGeneration, onPartial) { watched ->
+            backend.streamReply(request, watched)
         }
     }
 
@@ -1078,6 +1140,8 @@ class PersistentChatController(
             committedTurns.clear()
             committedTurns += session.turns
             compaction = session.compaction
+            chatLoadId++
+            lastReplyUsedFiles = false
             streamingAssistantTurn = null
             currentGenerationId = 0L
             preparedPromptUserTurnId = null
@@ -1133,6 +1197,7 @@ class PersistentChatController(
         committedTurns.clear()
         committedTurns += snapshot.turns
         compaction = snapshot.compaction
+        chatLoadId++
         streamingAssistantTurn = null
         currentGenerationId = 0L
         preparedPromptUserTurnId = null
@@ -1192,6 +1257,9 @@ class PersistentChatController(
         val partialTurn = streamingAssistantTurn
         if (partialTurn != null && (partialTurn.text.isNotBlank() || !partialTurn.thinkingText.isNullOrBlank())) {
             committedTurns += partialTurn.copy(
+                text = RepetitionGuard.withoutLoop(partialTurn.text),
+                thinkingText = partialTurn.thinkingText?.let(RepetitionGuard::withoutLoop),
+                preResponseStatusText = null,
                 thinkingDurationMillis = thinkingDurationMillis(partialTurn.thinkingText),
                 tokensPerSecond = tokensPerSecond(partialTurn.text, partialTurn.thinkingText),
                 stopped = true,
@@ -1264,6 +1332,8 @@ class PersistentChatController(
     /** Chat turns sent verbatim; turns already folded into the summary are left out. */
     private fun modelHistory(): List<ChatTurn> =
         ChatCompactionPlanner.visibleTurns(committedTurns.asModelMemoryTurns(), compaction)
+            // Chats saved before replies were watched can still hold a looped one.
+            .map { if (it.role == ChatRole.ASSISTANT) it.copy(text = RepetitionGuard.withoutLoop(it.text)) else it }
 
     /** Earlier chat kept with an attachment; the attachment gets the rest of the context. */
     private fun attachmentPriorHistory(turns: List<ChatTurn>): List<ChatTurn> {
@@ -1381,13 +1451,19 @@ class PersistentChatController(
                             history = listOf(ChatTurn(role = ChatRole.USER, text = prompt)),
                             thinkingEnabled = false,
                             modelInstruction = ChatCompactionPlanner.SUMMARY_INSTRUCTION,
-                            outputTokenReserve = contextTokens * ChatCompactionPlanner.SUMMARY_OUTPUT_RESERVE_PERCENT / 100
+                            outputTokenReserve = contextTokens * ChatCompactionPlanner.SUMMARY_OUTPUT_RESERVE_PERCENT / 100,
+                            maxOutputChars = ChatCompactionPlanner.summaryOutputCharLimit(contextTokens),
+                            chatSampling = true
                         ),
                         onPartial = {}
                     )
                 }
                 summary = ChatCompactionPlanner.cleanSummary(response.text, charLimit)
-                    .ifBlank { return }
+                if (summary.isBlank()) {
+                    Log.w(TAG, "Blank summary from ${modelDescriptor.id}; falling back to history trimming.")
+                    postNotice(SUMMARY_FAILED_TEXT)
+                    return
+                }
             }
             compaction = ChatCompaction(requireNotNull(summary), toSummarize.last().id)
             persistCurrentSession()
@@ -1395,6 +1471,7 @@ class PersistentChatController(
             throw cancelled
         } catch (error: Exception) {
             Log.w(TAG, "Chat compaction failed; falling back to history trimming.", error)
+            postNotice(SUMMARY_FAILED_TEXT)
         } finally {
             streamingAssistantTurn = streamingAssistantTurn?.copy(preResponseStatusText = null)
             publishState(isGenerating = true)
@@ -1486,6 +1563,16 @@ class PersistentChatController(
     }
 
     private var finishedAnswers = 0
+    /** Counts chats put on screen from storage or another model, so the screen can jump to their end. */
+    private var chatLoadId = 0
+    private var notice: ChatNotice? = null
+    private var lastReplyUsedFiles = false
+
+    /** A short message about something that did not stop the chat. */
+    private fun postNotice(message: String) {
+        notice = ChatNotice((notice?.id ?: 0) + 1, message)
+        publishState()
+    }
 
     private fun publishState(
         statusMessage: String = _state.value.statusMessage,
@@ -1508,7 +1595,9 @@ class PersistentChatController(
             contextUsedTokens = if (isReady) contextUsage() else 0,
             contextWindowTokens = if (isReady) backend.capabilities.contextWindowTokens else 0,
             contextBreakdown = if (isReady) contextBreakdown else ContextBreakdown(),
-            finishedAnswers = finishedAnswers
+            finishedAnswers = finishedAnswers,
+            chatLoadId = chatLoadId,
+            notice = notice
         )
     }
 

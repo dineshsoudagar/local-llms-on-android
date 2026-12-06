@@ -22,7 +22,9 @@ object SharedChatControllerRegistry {
         }
 
         current?.controller?.close()
-        val effectivePolicy = if (ModelLoadRecoveryStore(context.applicationContext).isGpuUnsafe(descriptor.id)) {
+        val gpuUnusable = ModelLoadRecoveryStore(context.applicationContext).isGpuUnsafe(descriptor.id) ||
+            (descriptor.isLiteRtLmModel() && !OpenClSupport.available)
+        val effectivePolicy = if (gpuUnusable) {
             initializationPolicy.copy(allowCpuFallback = true, cpuOnly = true)
         } else {
             initializationPolicy
@@ -45,6 +47,9 @@ object SharedChatControllerRegistry {
     /** The model that is loaded for the chat right now, with its controller. */
     @Synchronized
     fun current(): Pair<String, PersistentChatController>? = entry?.let { it.modelId to it.controller }
+
+    private fun ModelDescriptor.isLiteRtLmModel(): Boolean =
+        this is GemmaLiteRtSpec || this is QwenLiteRtSpec || this is CustomLiteRtSpec
 
     @Synchronized
     fun clearIf(controller: PersistentChatController?) {

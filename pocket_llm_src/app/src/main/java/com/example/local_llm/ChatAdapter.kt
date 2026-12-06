@@ -76,14 +76,14 @@ class ChatAdapter(
     /** Ids of messages that arrived after the chat was shown; they rise in once. */
     private val enterAnimationIds = mutableSetOf<String>()
 
-    fun submitTurns(turns: List<ChatTurn>) {
+    fun submitTurns(turns: List<ChatTurn>, onShown: Runnable? = null) {
         if (currentList.isNotEmpty()) {
             val known = currentList.mapTo(mutableSetOf<String>()) { it.id }
             turns.filter { it.id !in known }.forEach { enterAnimationIds.add(it.id) }
         }
         expandedThoughtIds.retainAll(turns.mapTo(mutableSetOf<String>()) { it.id })
         lastUserImageId = turns.lastOrNull { it.isUser && it.isImage }?.id
-        submitList(turns.toList())
+        submitList(turns.toList(), onShown)
     }
 
     fun setMagicNote(note: MagicNote) {
@@ -235,6 +235,11 @@ class ChatAdapter(
             holder.replyShare.setOnClickListener { onShareResponse(bubbleText) }
             holder.replyRetry.setOnClickListener { onRetryResponse() }
             holder.replyReport.setOnClickListener { onReportResponse(bubbleText) }
+            // Holders are reused, so the icons are set back for normal replies.
+            val answered = turn.notice?.noReply != true
+            listOf(holder.replyCopy, holder.replyShare, holder.replyReport)
+                .forEach { it.visibility = if (answered) View.VISIBLE else View.GONE }
+            if (!answered) holder.replyTranslate.visibility = View.GONE
         } else {
             listOf(holder.replyCopy, holder.replyTranslate, holder.replyShare, holder.replyRetry, holder.replyReport)
                 .forEach { it.setOnClickListener(null) }
@@ -455,11 +460,22 @@ class ChatAdapter(
                 append(turn.text.trimEnd())
             }
 
-            if (turn.stopped && turn.text.isNotBlank()) {
+            val note = when {
+                turn.notice == ReplyNotice.NO_REPLY -> "No reply from the model. Tap the retry icon to ask again."
+                turn.notice == ReplyNotice.NO_REPLY_LOOP ->
+                    "No reply: the model's thinking started repeating itself. Tap the retry icon to ask again."
+                turn.notice == ReplyNotice.NO_REPLY_LENGTH ->
+                    "No reply: the model's thinking reached the length limit. Tap the retry icon to ask again."
+                turn.notice == ReplyNotice.LOOP -> "Stopped: the reply started repeating itself"
+                turn.notice == ReplyNotice.LENGTH -> "Stopped: the reply reached the length limit"
+                turn.stopped && turn.text.isNotBlank() -> "Generation stopped"
+                else -> null
+            }
+            if (note != null) {
                 if (isNotEmpty()) {
                     append("\n\n")
                 }
-                append("_Generation stopped_")
+                append('_').append(note).append('_')
             }
         }
     }

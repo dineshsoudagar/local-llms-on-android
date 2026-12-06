@@ -1,6 +1,7 @@
 package com.example.local_llm
 
 import android.content.Context
+import android.util.Log
 import com.google.ai.edge.litertlm.Backend
 import com.google.ai.edge.litertlm.Conversation
 import com.google.ai.edge.litertlm.ConversationConfig
@@ -8,6 +9,7 @@ import com.google.ai.edge.litertlm.Contents
 import com.google.ai.edge.litertlm.Engine
 import com.google.ai.edge.litertlm.EngineConfig
 import com.google.ai.edge.litertlm.Message
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.withContext
@@ -28,10 +30,13 @@ class QwenLiteRtBackend(
     )
 
     companion object {
+        private const val TAG = "QwenLiteRtBackend"
         private const val THOUGHT_CHANNEL_NAME = "thought"
     }
 
     private lateinit var engine: Engine
+    private var runningOnGpu = false
+    private var nativeGenerationStarted = false
     private var conversation: Conversation? = null
 
     private val tokenCalibration = TokenEstimateCalibration()
@@ -57,6 +62,7 @@ class QwenLiteRtBackend(
         }
 
         val gpuResult = createInitializedEngine(modelFile.absolutePath, Backend.GPU())
+        runningOnGpu = gpuResult.isSuccess
 
         engine = gpuResult.getOrElse { gpuError ->
             if (!initializationPolicy.allowCpuFallback) {
@@ -113,6 +119,40 @@ class QwenLiteRtBackend(
         request: InferenceRequest,
         onPartial: (BackendResponse) -> Unit
     ): BackendResponse = withContext(Dispatchers.IO) {
+        var emitted = false
+        try {
+            streamReplyOnce(request) { response ->
+                emitted = true
+                onPartial(response)
+            }
+        } catch (error: Exception) {
+            // The GPU engine can load and still fail on the first reply (e.g. no OpenCL for the
+            // sampler). Reload on CPU once and retry, so the user gets an answer instead of nothing.
+            if (error is CancellationException || !runningOnGpu || !nativeGenerationStarted || emitted ||
+                !initializationPolicy.allowCpuFallback
+            ) throw error
+            Log.w(TAG, "GPU generation failed for ${spec.displayName}; reloading on CPU.", error)
+            reloadOnCpu()
+            streamReplyOnce(request, onPartial)
+        }
+    }
+
+    private fun reloadOnCpu() {
+        closeConversation()
+        runCatching { engine.close() }
+        runningOnGpu = false
+        ModelLoadRecoveryStore(context).markGpuUnsafe(spec.id)
+        val modelPath = modelFileResolver.resolveModelFile(spec).absolutePath
+        engine = createInitializedEngine(modelPath, Backend.CPU()).getOrElse { cpuError ->
+            throw IllegalStateException("GPU generation failed and CPU reload failed: ${cpuError.message}", cpuError)
+        }
+    }
+
+    private suspend fun streamReplyOnce(
+        request: InferenceRequest,
+        onPartial: (BackendResponse) -> Unit
+    ): BackendResponse {
+        nativeGenerationStarted = false
         require(request.imageFilePaths.isEmpty()) {
             "This text model does not support direct image input. Use OCR."
         }
@@ -143,6 +183,7 @@ class QwenLiteRtBackend(
         val channelThinkingBuilder = StringBuilder()
 
         var externalToolCalls = emptyList<ExternalToolCall>()
+        nativeGenerationStarted = true
         activeConversation.sendMessageAsync(userTurn.toLiteRtMessage()).collect { message ->
             val chunkText = message.visibleText()
             if (chunkText.isNotEmpty()) {
@@ -184,7 +225,7 @@ class QwenLiteRtBackend(
             request.copy(history = boundedHistory),
             rawOutputBuilder.toString() + channelThinkingBuilder.toString()
         )
-        finalResponse.copy(toolCalls = externalToolCalls)
+        return finalResponse.copy(toolCalls = externalToolCalls)
     }
 
     override fun probeContextFill(fillerParts: List<String>, onFilled: (Int) -> Unit): Int {

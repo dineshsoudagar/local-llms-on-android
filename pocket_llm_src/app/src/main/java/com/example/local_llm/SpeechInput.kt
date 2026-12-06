@@ -12,9 +12,14 @@ import android.speech.SpeechRecognizer
 import android.util.Log
 import java.util.Locale
 
+/**
+ * [continuous] keeps dictating (restarts after each result or silence) until [stop]; otherwise one
+ * utterance ends the session. [languageTag] is the BCP 47 language to recognise; null means the phone's.
+ */
 class SpeechInput(
     context: Context,
-    private val listener: Listener
+    private val listener: Listener,
+    private val continuous: Boolean = true
 ) {
     private enum class RecognizerMode {
         ON_DEVICE,
@@ -43,6 +48,7 @@ class SpeechInput(
         private set
     var isListening: Boolean = false
         private set
+    var languageTag: String? = null
 
     fun start() {
         if (isRecording) {
@@ -146,7 +152,7 @@ class SpeechInput(
                 putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
             }
             putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3)
-            putExtra(RecognizerIntent.EXTRA_LANGUAGE, Locale.getDefault().toLanguageTag())
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE, languageTag ?: Locale.getDefault().toLanguageTag())
             putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, appContext.packageName)
             putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 2_000L)
             putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 1_000L)
@@ -188,7 +194,7 @@ class SpeechInput(
                     return
                 }
 
-                if (isRecording && shouldRestartAfterError(error)) {
+                if (isRecording && continuous && shouldRestartAfterError(error)) {
                     scheduleRestart()
                     return
                 }
@@ -207,9 +213,10 @@ class SpeechInput(
                 finishListening()
                 destroyRecognizer()
 
-                if (isRecording) {
+                if (isRecording && continuous) {
                     scheduleRestart()
                 } else {
+                    isRecording = false
                     suppressNextTerminalError = false
                     listener.onSpeechEnded()
                 }
@@ -298,8 +305,9 @@ class SpeechInput(
             SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> "No speech was detected."
             SpeechRecognizer.ERROR_TOO_MANY_REQUESTS -> "Speech recognition is receiving too many requests."
             SpeechRecognizer.ERROR_SERVER_DISCONNECTED -> "Speech recognition service disconnected."
-            SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED -> "Speech recognition does not support this language."
-            SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE -> "Speech recognition language data is unavailable."
+            SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED,
+            SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE ->
+                "Speech in this language isn't installed on the phone. Add it in the phone's voice input settings (offline speech recognition)."
             else -> "Speech recognition failed (code $error)."
         }
     }

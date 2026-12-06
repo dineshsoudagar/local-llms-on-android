@@ -49,7 +49,7 @@ class LanHttpServer(
     private val apiKeyVerifier: (String) -> Boolean,
     private val port: Int = DEFAULT_PORT
 ) {
-    private enum class LanUiUploadKind { PDF, IMAGE }
+    private enum class LanUiUploadKind { PDF, TEXT, IMAGE }
 
     private data class LanUiUpload(
         val id: String,
@@ -67,6 +67,8 @@ class LanHttpServer(
         private const val MAX_LINE_LENGTH = 16 * 1024
         private const val MAX_BODY_BYTES = 1 * 1024 * 1024
         private const val MAX_UPLOAD_BYTES = 16 * 1024 * 1024
+        private val TEXT_UPLOAD_TYPES = setOf("text/plain", "text/markdown", "text/x-markdown")
+        private val TEXT_UPLOAD_EXTENSIONS = setOf("txt", "md", "markdown")
         private const val MAX_IMAGE_UPLOAD_BYTES = 12 * 1024 * 1024
         private const val REQUEST_TIMEOUT_MS = 5 * 60 * 1000
         private const val SESSION_TTL_MS = 12 * 60 * 60 * 1000L
@@ -307,8 +309,10 @@ class LanHttpServer(
                 .takeIf(String::isNotBlank)?.take(160) ?: "attachment"
             val contentType = headers["content-type"].orEmpty().substringBefore(';').lowercase()
             val isPdf = contentType == "application/pdf" || displayName.endsWith(".pdf", ignoreCase = true)
-            val isImage = contentType.startsWith("image/")
-            require(isPdf || isImage) { "Choose a PDF or image file." }
+            val isText = !isPdf && (contentType in TEXT_UPLOAD_TYPES ||
+                displayName.substringAfterLast('.', "").lowercase() in TEXT_UPLOAD_EXTENSIONS)
+            val isImage = !isPdf && !isText && contentType.startsWith("image/")
+            require(isPdf || isText || isImage) { "Choose a PDF, text (.txt, .md) or image file." }
             if (isImage) {
                 require(body.size <= MAX_IMAGE_UPLOAD_BYTES) { "Images must be 12 MiB or smaller." }
                 require(controller.state.value.supportsDirectImageInput) {
@@ -318,20 +322,21 @@ class LanHttpServer(
 
             val uploadId = UUID.randomUUID().toString()
             val extension = displayName.substringAfterLast('.', "").lowercase()
-                .filter(Char::isLetterOrDigit).take(8).ifBlank { if (isPdf) "pdf" else "image" }
+                .filter(Char::isLetterOrDigit).take(8).ifBlank { if (isPdf) "pdf" else if (isText) "txt" else "image" }
             val temporary = File(context.cacheDir, "lan-upload-$uploadId.$extension")
             temporary.writeBytes(body)
-            if (isPdf) {
+            if (isPdf || isText) {
                 val descriptor = try {
                     runBlocking(Dispatchers.IO) {
-                        controller.withRuntimeLease {
-                            attachmentImporter.import(
-                                uri = Uri.fromFile(temporary),
-                                sessionId = chatId,
-                                requestedKind = AttachmentKind.PDF,
-                                useGemmaNativeAudio = false
-                            )
-                        }
+                        suspend fun importUpload() = attachmentImporter.import(
+                            uri = Uri.fromFile(temporary),
+                            sessionId = chatId,
+                            requestedKind = if (isPdf) AttachmentKind.PDF else AttachmentKind.TEXT,
+                            useGemmaNativeAudio = false
+                        )
+                        // PDFs may need OCR, which needs the model's memory; plain text is only split
+                        // into chunks, so the loaded model stays in place.
+                        if (isPdf) controller.withRuntimeLease { importUpload() } else importUpload()
                     }
                 } finally {
                     temporary.delete()
@@ -339,8 +344,9 @@ class LanHttpServer(
                 uploads[uploadId] = LanUiUpload(
                     id = uploadId,
                     chatId = chatId,
-                    displayName = descriptor.displayName,
-                    kind = LanUiUploadKind.PDF,
+                    // The imported copy has a temporary name; show and cite the one the user picked.
+                    displayName = displayName,
+                    kind = if (isPdf) LanUiUploadKind.PDF else LanUiUploadKind.TEXT,
                     attachmentId = descriptor.id
                 )
             } else {
@@ -637,19 +643,20 @@ class LanHttpServer(
         }
         require(selected.all { it.chatId == chatId }) { "Attachments belong to a different chat." }
         val imageUploads = selected.filter { it.kind == LanUiUploadKind.IMAGE }
-        val pdfUploads = selected.filter { it.kind == LanUiUploadKind.PDF }
+        val documentUploads = selected.filter { it.kind != LanUiUploadKind.IMAGE }
         val enrichedHistory = history.toMutableList()
-        if (pdfUploads.isNotEmpty()) {
+        if (documentUploads.isNotEmpty()) {
             val lastUserIndex = enrichedHistory.indexOfLast { it.role == ChatRole.USER }
-            require(lastUserIndex >= 0) { "A PDF needs a user message." }
+            require(lastUserIndex >= 0) { "A file needs a user message." }
             val prompt = enrichedHistory[lastUserIndex].text
-            val excerpts = pdfUploads.map { upload ->
+            val excerpts = documentUploads.map { upload ->
                 val descriptor = attachmentRepository.loadDescriptor(chatId, checkNotNull(upload.attachmentId))
-                    ?: throw IllegalArgumentException("The PDF is no longer available.")
+                    ?: throw IllegalArgumentException("The file is no longer available.")
                 val chunks = attachmentRepository.loadChunks(descriptor)
-                require(chunks.isNotEmpty()) { "The PDF contains no usable text." }
+                require(chunks.isNotEmpty()) { "The file contains no usable text." }
                 val selectedChunks = Bm25AttachmentRetriever(chunks).retrieve(prompt, 900)
-                "[PDF: ${upload.displayName}]\n" + selectedChunks.joinToString("\n\n") { chunk ->
+                val label = if (upload.kind == LanUiUploadKind.PDF) "PDF" else "File"
+                "[$label: ${upload.displayName}]\n" + selectedChunks.joinToString("\n\n") { chunk ->
                     "[${chunk.source.label()}]\n${chunk.text}"
                 }
             }
@@ -925,6 +932,8 @@ class LanHttpServer(
                 .thenBy { it.second.hostAddress })
             .map { (_, address) -> address }
             .firstOrNull()
-            ?: InetAddress.getLoopbackAddress()
+            // No Wi-Fi or hotspot: same-phone apps still reach the server. getLoopbackAddress() can be
+            // IPv6 "::1", which breaks the URL and is not covered by the IPv4 0.0.0.0 bind.
+            ?: InetAddress.getByAddress(byteArrayOf(127, 0, 0, 1))
     }
 }

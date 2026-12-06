@@ -16,15 +16,37 @@ class ModelFileResolver(private val context: Context) {
     }
 
     fun isFileDownloaded(descriptor: ModelDescriptor, fileName: String): Boolean {
-        val file = getDownloadedFile(descriptor, fileName)
-        if (!file.exists() || file.length() <= 0L) {
-            return false
-        }
+        return installedFile(descriptor, fileName) != null
+    }
 
-        val expectedBytes = descriptor.downloadFiles
-            .firstOrNull { it.localFileName == fileName }
-            ?.expectedBytes
-        return expectedBytes == null || file.length() == expectedBytes
+    /** The file to load: the current one, or the one it replaces while only that is on the phone. */
+    private fun installedFile(descriptor: ModelDescriptor, fileName: String): File? {
+        val artifact = descriptor.downloadFiles.firstOrNull { it.localFileName == fileName }
+            ?: ModelDownloadFile(fileName, "")
+        return ModelFileVersions.installed(getModelDirectory(descriptor), artifact)
+    }
+
+    /** True while the model still runs from a file that has a newer replacement. */
+    fun hasOutdatedFile(descriptor: ModelDescriptor): Boolean {
+        val directory = getModelDirectory(descriptor)
+        return descriptor.downloadFiles.any { ModelFileVersions.outdated(directory, it) != null }
+    }
+
+    fun outdatedBytes(descriptor: ModelDescriptor): Long {
+        val directory = getModelDirectory(descriptor)
+        return descriptor.downloadFiles.sumOf { ModelFileVersions.outdated(directory, it)?.length() ?: 0L }
+    }
+
+    /** Deletes replaced files and the engine caches built from them. Returns true if a model file went. */
+    fun deleteReplacedFiles(descriptor: ModelDescriptor): Boolean {
+        val directory = getModelDirectory(descriptor)
+        var deleted = false
+        descriptor.downloadFiles.forEach { artifact ->
+            val old = artifact.replaces ?: return@forEach
+            if (ModelFileVersions.delete(directory, old.localFileName)) deleted = true
+            ModelFileVersions.delete(context.cacheDir, old.localFileName)
+        }
+        return deleted
     }
 
     // Bundled assets cannot change while the app runs. Looking one up opens it and, when it is missing,
@@ -67,10 +89,8 @@ class ModelFileResolver(private val context: Context) {
     }
 
     fun resolveFile(descriptor: ModelDescriptor, fileName: String): File {
+        installedFile(descriptor, fileName)?.let { return it }
         val downloadedFile = getDownloadedFile(descriptor, fileName)
-        if (isFileDownloaded(descriptor, fileName)) {
-            return downloadedFile
-        }
 
         val resolvedAssetPath = runCatching { AssetLocator.resolvePath(context, fileName) }
             .getOrElse {
