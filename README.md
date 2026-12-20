@@ -69,8 +69,8 @@ Turn your Android phone into a **local LLM server for your home network**, or ch
 | 📄 Documents, PDFs and images, with OCR and camera | ✅ | ✅ |
 | 🎙️ Offline dictation and audio files | ✅ | ✅ |
 | 📝 Context fitted to your phone, auto-compact | ✅ | ✅ |
-| 🌐 LAN server, Web UI, OpenAI API | ✅ | ✅ free |
-| 🦙 GGUF models and Hugging Face import | ❌ | ✅ free |
+| 🌐 LAN server, Web UI, OpenAI API | ✅ | ✅ |
+| 🦙 GGUF models and Hugging Face import | ❌ | ✅ |
 | **⭐ Pro, €2.99 once** | | |
 | 🔎 Web search | ❌ | ⭐ |
 | 🪄 Image tools: create, enhance, upscale, remove | ❌ | ⭐ |
