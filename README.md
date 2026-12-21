@@ -3,7 +3,7 @@
 Turn your Android phone into a **local LLM server for your home network**, or chat privately on-device with text, images, PDFs, audio, and offline speech-to-text. On Google Play it also **translates 27+ languages offline** and **creates images on the phone**, no internet needed.
 
 <p>
-  <a href="https://play.google.com/store/apps/details?id=io.github.dineshsoudagar.pocketllm&referrer=utm_source%3Dgithub%26utm_campaign%3Dholiday-sale-2026"><img src="https://img.shields.io/badge/%F0%9F%8E%84_Holiday_sale-50%25_off_Pro_%C2%B7_until_1_Jan-FFC72C?style=for-the-badge&labelColor=B8860B" alt="Holiday sale: 50% off Pocket LLM Pro until 1 Jan"></a>
+  <a href="https://play.google.com/store/apps/details?id=io.github.dineshsoudagar.pocketllm&referrer=utm_source%3Dgithub%26utm_campaign%3Dholiday-sale-2026"><img src="https://img.shields.io/badge/%F0%9F%8E%84_Holiday_sale_%C2%B7_50%25_off-Pro_%E2%82%AC%CC%B62%CC%B6.%CC%B69%CC%B69%CC%B6_%E2%86%92_%E2%82%AC1.50_%C2%B7_until_1_Jan-FFC72C?style=for-the-badge&labelColor=B8860B" alt="Holiday sale: Pocket LLM Pro 1.50 EUR instead of 2.99 EUR until 1 Jan"></a>
 </p>
 <p>
   <a href="https://play.google.com/store/apps/details?id=io.github.dineshsoudagar.pocketllm"><img src="https://img.shields.io/badge/Google_Play-v1.7.13-34A853?style=for-the-badge&logo=googleplay&logoColor=white&labelColor=1A73E8" alt="Google Play v1.7.13"></a>&nbsp;<a href="https://play.google.com/store/apps/details?id=io.github.dineshsoudagar.pocketllm"><img src="https://img.shields.io/badge/-Newly_released-34A853?style=for-the-badge&labelColor=555" alt="Newly released on Google Play"></a>&nbsp;&nbsp;<a href="https://play.google.com/store/apps/details?id=io.github.dineshsoudagar.pocketllm"><b>⬇️ Get it on Google Play</b></a>
