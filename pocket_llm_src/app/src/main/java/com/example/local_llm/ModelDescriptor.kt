@@ -136,7 +136,7 @@ data class GgufSpec(
     id = modelName.lowercase(),
     displayName = displayNameOverride,
     supportsThinking = thinkingModeAvailable,
-    backendLabel = "GGUF (Pro)",
+    backendLabel = "GGUF",
     sizeLabel = downloadSizeLabel,
     deviceRecommendation = recommendationLabel,
     approxDownloadBytes = fileBytes + extraFiles.sumOf { it.expectedBytes ?: 0L },
@@ -492,12 +492,23 @@ object ModelRegistry {
             runCatching { android.os.Build.SUPPORTED_64_BIT_ABIS.firstOrNull() == "arm64-v8a" }.getOrDefault(false)
     }
 
+    /** LiteRT-LM ships no 32-bit library, so its models only run when the app runs as a 64-bit process. */
+    private val liteRtLmAbi: Boolean by lazy {
+        runCatching { android.os.Process.is64Bit() }.getOrDefault(true)
+    }
+
+    private fun runsHere(model: ModelDescriptor): Boolean = when (model) {
+        is GgufSpec -> ggufEngineAbi
+        is GemmaLiteRtSpec, is QwenLiteRtSpec, is CustomLiteRtSpec -> liteRtLmAbi
+        else -> true
+    }
+
     val all: List<ModelDescriptor>
-        get() = (builtInModels + customModels).filter { it !is GgufSpec || ggufEngineAbi }
+        get() = (builtInModels + customModels).filter(::runsHere)
 
     /** Models the user added (Hugging Face or a file on the phone), as far as this phone can run them. */
     val custom: List<ModelDescriptor>
-        get() = customModels.filter { it !is GgufSpec || ggufEngineAbi }
+        get() = customModels.filter(::runsHere)
 
     fun isCustom(id: String?): Boolean = id != null && customModels.any { it.id == id }
 

@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Aurora background: accent glow top right, secondary glow bottom left, over the surface colour. -->
+<!-- Aurora background: accent glow top right, secondary glow bottom left, over the surface colour.
+     Android 7 to 9 crash on a radial gradient whose own colours are theme attributes, so the glow is a
+     plain white gradient tinted with the theme colour. -->
 <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
     <item>
         <shape android:shape="rectangle">
@@ -7,25 +9,29 @@
         </shape>
     </item>
     <item>
-        <shape android:shape="rectangle">
+        <shape
+            android:shape="rectangle"
+            android:tint="?attr/pocketGlowA">
             <gradient
                 android:type="radial"
                 android:centerX="0.95"
                 android:centerY="0.0"
                 android:gradientRadius="75%p"
-                android:startColor="?attr/pocketGlowA"
-                android:endColor="@android:color/transparent" />
+                android:startColor="#FFFFFFFF"
+                android:endColor="#00FFFFFF" />
         </shape>
     </item>
     <item>
-        <shape android:shape="rectangle">
+        <shape
+            android:shape="rectangle"
+            android:tint="?attr/pocketGlowB">
             <gradient
                 android:type="radial"
                 android:centerX="0.0"
                 android:centerY="1.0"
                 android:gradientRadius="65%p"
-                android:startColor="?attr/pocketGlowB"
-                android:endColor="@android:color/transparent" />
+                android:startColor="#FFFFFFFF"
+                android:endColor="#00FFFFFF" />
         </shape>
     </item>
 </layer-list>

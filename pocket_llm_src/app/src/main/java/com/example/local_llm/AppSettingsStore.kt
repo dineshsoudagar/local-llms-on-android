@@ -80,6 +80,8 @@ class AppSettingsStore(context: Context) {
         private const val KEY_APPEARANCE = "appearance"
         private const val KEY_BACKGROUND = "background"
         private const val KEY_THINK_DEFAULT = "think_default"
+        private const val KEY_AUTO_LOAD_MODEL = "auto_load_model"
+        private const val KEY_MODEL_UNLOADED = "model_unloaded"
         private const val KEY_CHAT_FONT_SIZE = "chat_font_size"
     }
 
@@ -105,6 +107,23 @@ class AppSettingsStore(context: Context) {
 
     fun saveThinkByDefault(value: Boolean) {
         prefs.edit().putBoolean(KEY_THINK_DEFAULT, value).apply()
+    }
+
+    /** Load the chat model without being asked: at app start, after a download and after an import. */
+    fun loadAutoLoadModel(): Boolean = prefs.getBoolean(KEY_AUTO_LOAD_MODEL, true)
+
+    fun saveAutoLoadModel(value: Boolean) {
+        prefs.edit().putBoolean(KEY_AUTO_LOAD_MODEL, value).apply()
+    }
+
+    /** False until the user picked automatic loading on or off, in the one-time dialog or in Settings. */
+    fun hasChosenAutoLoad(): Boolean = prefs.contains(KEY_AUTO_LOAD_MODEL)
+
+    /** True from the moment the user unloads the model until they load one again, also across restarts. */
+    fun isModelUnloaded(): Boolean = prefs.getBoolean(KEY_MODEL_UNLOADED, false)
+
+    fun saveModelUnloaded(value: Boolean) {
+        prefs.edit().putBoolean(KEY_MODEL_UNLOADED, value).apply()
     }
 
     fun save(settings: AppSettings) {

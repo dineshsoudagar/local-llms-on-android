@@ -13,6 +13,7 @@ import android.os.IBinder
 import android.os.PowerManager
 import android.os.SystemClock
 import android.text.format.Formatter
+import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import kotlinx.coroutines.CancellationException
@@ -26,8 +27,10 @@ import kotlinx.coroutines.launch
 class ModelDownloadService : Service() {
 
     companion object {
+        private const val TAG = "ModelDownloadService"
         private const val ACTION_CANCEL_DOWNLOAD = "com.example.local_llm.action.CANCEL_MODEL_DOWNLOAD"
         private const val EXTRA_MODEL_ID = "com.example.local_llm.extra.MODEL_ID"
+        private const val EXTRA_MODEL_NAME = "com.example.local_llm.extra.MODEL_NAME"
         private const val CHANNEL_ID = "model_downloads"
         private const val NOTIFICATION_ID = 42
         private const val WAKE_LOCK_TIMEOUT_MS = 12 * 60 * 60 * 1000L
@@ -37,6 +40,7 @@ class ModelDownloadService : Service() {
         fun start(context: Context, descriptor: ModelDescriptor) {
             val intent = Intent(context, ModelDownloadService::class.java)
                 .putExtra(EXTRA_MODEL_ID, descriptor.id)
+                .putExtra(EXTRA_MODEL_NAME, descriptor.displayName)
             ContextCompat.startForegroundService(context, intent)
         }
 
@@ -52,6 +56,7 @@ class ModelDownloadService : Service() {
     private lateinit var modelDownloader: ModelDownloader
     private lateinit var notificationManager: NotificationManager
     private var downloadJob: Job? = null
+    private var timedOut = false
     private var wakeLock: PowerManager.WakeLock? = null
 
     override fun onCreate() {
@@ -68,21 +73,52 @@ class ModelDownloadService : Service() {
             return START_NOT_STICKY
         }
 
-        // The process may have been restarted; added models are only known after loading them.
-        ModelRegistry.loadCustomModels(this)
-        ImageGenFeature.instance?.loadCustomModels(this)
-        val descriptor = DownloadableModelRegistry.findById(intent?.getStringExtra(EXTRA_MODEL_ID))
-        if (descriptor == null) {
-            stopSelf(startId)
-            return START_NOT_STICKY
-        }
-
         if (downloadJob?.isActive == true) {
             return START_REDELIVER_INTENT
         }
 
+        val modelId = intent?.getStringExtra(EXTRA_MODEL_ID).orEmpty()
+        val modelName = intent?.getStringExtra(EXTRA_MODEL_NAME) ?: modelId
+        // Always first: Android closes the app when a started service does not go to the foreground
+        // within seconds, also when there turns out to be nothing to download.
+        val preparing = ModelDownloadState.Running(modelId, modelName, null, 0L, null)
+        if (!startForegroundCompat(preparing)) {
+            failDownload(modelId, modelName, getString(R.string.model_download_background_blocked))
+            stopSelf(startId)
+            return START_NOT_STICKY
+        }
+
+        // The process may have been restarted; added models are only known after loading them.
+        ModelRegistry.loadCustomModels(this)
+        ImageGenFeature.instance?.loadCustomModels(this)
+        val descriptor = DownloadableModelRegistry.findById(modelId)
+        if (descriptor == null) {
+            if (flags and START_FLAG_REDELIVERY != 0) {
+                // Android repeats an old start; the user has deleted the model since.
+                removeForegroundNotification()
+            } else {
+                failDownload(modelId, modelName, getString(R.string.model_download_not_in_list))
+            }
+            stopSelf(startId)
+            return START_NOT_STICKY
+        }
+
         beginDownload(descriptor, startId)
         return START_REDELIVER_INTENT
+    }
+
+    /** Android 15 and newer limit how long downloads may run in the background, and close apps that go on. */
+    override fun onTimeout(startId: Int, fgsType: Int) {
+        val running = ModelDownloadStateStore.state.value as? ModelDownloadState.Running
+        timedOut = true
+        downloadJob?.cancel(CancellationException("Android's time limit for background downloads."))
+        if (running != null) {
+            failDownload(running.modelId, running.modelName, getString(R.string.model_download_time_limit))
+        } else {
+            removeForegroundNotification()
+        }
+        releaseWakeLock()
+        stopSelf()
     }
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -117,7 +153,7 @@ class ModelDownloadService : Service() {
             totalBytes = descriptor.approxDownloadBytes.takeIf { it > 0L }
         )
         ModelDownloadStateStore.update(initialState)
-        startForegroundCompat(initialState)
+        notificationManager.notify(NOTIFICATION_ID, buildRunningNotification(initialState))
         acquireWakeLock()
 
         downloadJob = serviceScope.launch {
@@ -190,24 +226,33 @@ class ModelDownloadService : Service() {
                 ModelDownloadStateStore.update(completedState)
                 showTerminalNotification(buildCompletedNotification(completedState))
             } catch (_: CancellationException) {
-                if (ModelDownloadStateStore.state.value is ModelDownloadState.Running) {
-                    ModelDownloadStateStore.update(ModelDownloadState.Idle)
+                // After Android's time limit the failure is already on screen and stays there.
+                if (!timedOut) {
+                    if (ModelDownloadStateStore.state.value is ModelDownloadState.Running) {
+                        ModelDownloadStateStore.update(ModelDownloadState.Idle)
+                    }
+                    removeForegroundNotification()
                 }
-                removeForegroundNotification()
             } catch (error: Exception) {
-                val failedState = ModelDownloadState.Failed(
-                    modelId = descriptor.id,
-                    modelName = descriptor.displayName,
-                    message = error.message ?: getString(R.string.model_download_failed_generic)
-                )
-                ModelDownloadStateStore.update(failedState)
-                showTerminalNotification(buildFailedNotification(failedState))
+                if (!timedOut) {
+                    failDownload(
+                        descriptor.id,
+                        descriptor.displayName,
+                        error.message ?: getString(R.string.model_download_failed_generic)
+                    )
+                }
             } finally {
                 releaseWakeLock()
                 downloadJob = null
                 stopSelf(startId)
             }
         }
+    }
+
+    private fun failDownload(modelId: String, modelName: String, message: String) {
+        val failedState = ModelDownloadState.Failed(modelId, modelName, message)
+        ModelDownloadStateStore.update(failedState)
+        showTerminalNotification(buildFailedNotification(failedState))
     }
 
     private fun aggregateTotalBytes(
@@ -238,7 +283,8 @@ class ModelDownloadService : Service() {
         notificationManager.createNotificationChannel(channel)
     }
 
-    private fun startForegroundCompat(state: ModelDownloadState.Running) {
+    /** False when Android does not allow it, for example when it restarts the service in the background. */
+    private fun startForegroundCompat(state: ModelDownloadState.Running): Boolean = try {
         val notification = buildRunningNotification(state)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             startForeground(
@@ -249,6 +295,10 @@ class ModelDownloadService : Service() {
         } else {
             startForeground(NOTIFICATION_ID, notification)
         }
+        true
+    } catch (error: IllegalStateException) {
+        Log.w(TAG, "Android did not allow the download service in the foreground.", error)
+        false
     }
 
     private fun buildRunningNotification(state: ModelDownloadState.Running): Notification {

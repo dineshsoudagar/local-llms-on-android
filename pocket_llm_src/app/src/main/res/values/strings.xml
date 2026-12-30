@@ -219,6 +219,12 @@
     <string name="gemma_direct_image_model_detail">Sends the image directly to the selected model - %1$s</string>
     <string name="ocr_image_model_selected">Image input will use OCR.</string>
     <string name="gemma_direct_image_model_selected">Image input will go directly to the selected model.</string>
+    <string name="model_action_unload">Unload</string>
+    <string name="model_unloaded_message">%1$s unloaded. Its memory is free again.</string>
+    <string name="model_not_loaded_text">%1$s is not loaded ·</string>
+    <string name="model_not_loaded_link">Load</string>
+    <string name="model_load_first">Load the model first.</string>
+    <string name="model_added_not_loaded">%1$s is on your phone. Load it when you need it.</string>
     <string name="no_model_hint_text">No model loaded ·</string>
     <string name="no_model_hint_link">Manage models</string>
     <string name="model_required_message">Choose a model to continue.</string>
@@ -336,6 +342,9 @@
     <string name="model_download_time_left">about %1$d min left</string>
     <string name="model_download_progress_status">Downloading %1$s: %2$s / %3$s</string>
     <string name="model_download_progress_status_unknown">Downloading %1$s: %2$s downloaded</string>
+    <string name="model_download_not_in_list">The model is no longer in the list. Add it again.</string>
+    <string name="model_download_time_limit">Android stopped it after its time limit for background downloads. Open the app and download it again; it continues where it stopped.</string>
+    <string name="model_download_background_blocked">Android did not allow it in the background. Open the app and download it again; it continues where it stopped.</string>
     <string name="model_download_failed_generic">Unknown download error</string>
     <string name="model_download_storage_blocked">Not enough free storage for this model download.</string>
     <string name="model_download_failed_message">Could not download %1$s. %2$s</string>
@@ -458,6 +467,14 @@ Models you pick or import yourself keep the license shown on their model page.</
     <string name="settings_personality">Personality, memory and context</string>
     <string name="settings_think_default">Think by default</string>
     <string name="settings_think_default_hint">Turn thinking on for models that support it</string>
+    <string name="settings_auto_load_model">Load model automatically</string>
+    <string name="settings_auto_load_model_hint">At app start and after a download. When off, the model uses no memory until you load it</string>
+    <string name="auto_load_dialog_title">New: automatic loading</string>
+    <string name="auto_load_dialog_new_title">%1$s is ready</string>
+    <string name="auto_load_dialog_on">On: ready when you open the app, but it uses memory while the app runs.</string>
+    <string name="auto_load_dialog_off">Off: memory stays free until you tap Load.</string>
+    <string name="auto_load_dialog_settings">You can change this any time in Settings.</string>
+    <string name="auto_load_dialog_done">Done</string>
     <string name="settings_web_provider">Search provider</string>
     <string name="settings_context_value">%1$dK tokens</string>
     <string name="settings_context_value_small">%1$d tokens</string>

@@ -3,7 +3,6 @@ package com.example.local_llm
 import android.content.Context
 import android.util.Log
 import com.google.ai.edge.litertlm.Backend
-import com.google.ai.edge.litertlm.Conversation
 import com.google.ai.edge.litertlm.ConversationConfig
 import com.google.ai.edge.litertlm.Contents
 import com.google.ai.edge.litertlm.Engine
@@ -37,7 +36,7 @@ class QwenLiteRtBackend(
     private lateinit var engine: Engine
     private var runningOnGpu = false
     private var nativeGenerationStarted = false
-    private var conversation: Conversation? = null
+    private var conversation: LiteRtConversation? = null
 
     private val tokenCalibration = TokenEstimateCalibration()
 
@@ -184,7 +183,7 @@ class QwenLiteRtBackend(
 
         var externalToolCalls = emptyList<ExternalToolCall>()
         nativeGenerationStarted = true
-        activeConversation.sendMessageAsync(userTurn.toLiteRtMessage()).collect { message ->
+        activeConversation.reply(userTurn.toLiteRtMessage()).collect { message ->
             val chunkText = message.visibleText()
             if (chunkText.isNotEmpty()) {
                 rawOutputBuilder.append(chunkText)
@@ -221,7 +220,7 @@ class QwenLiteRtBackend(
         )
         observeTokenUsage(
             tokenCalibration,
-            activeConversation,
+            activeConversation.native,
             request.copy(history = boundedHistory),
             rawOutputBuilder.toString() + channelThinkingBuilder.toString()
         )
@@ -247,7 +246,7 @@ class QwenLiteRtBackend(
     }
 
     override fun cancelGeneration() {
-        conversation?.cancelProcess()
+        conversation?.cancel()
     }
 
     override fun close() {
@@ -264,7 +263,7 @@ class QwenLiteRtBackend(
         tools: List<ExternalToolDefinition> = emptyList()
     ) {
         closeConversation()
-        conversation = engine.createConversation(
+        conversation = LiteRtConversation(engine.createConversation(
             ConversationConfig(
                 systemInstruction = Contents.of(buildSystemInstruction(thinkingEnabled, modelInstruction)),
                 initialMessages = history.map { turn ->
@@ -274,7 +273,7 @@ class QwenLiteRtBackend(
                 automaticToolCalling = false,
                 channels = if (spec is CustomLiteRtSpec || (spec is QwenLiteRtSpec && !thinkingEnabled)) emptyList() else null
             )
-        )
+        ))
     }
 
     private fun buildSystemInstruction(thinkingEnabled: Boolean, modelInstruction: String): String {

@@ -6,10 +6,10 @@ Turn your Android phone into a **local LLM server for your home network**, or ch
   <a href="https://play.google.com/store/apps/details?id=io.github.dineshsoudagar.pocketllm&referrer=utm_source%3Dgithub%26utm_campaign%3Dholiday-sale-2026"><img src="https://img.shields.io/badge/%F0%9F%8E%84_Holiday_sale_%C2%B7_50%25_off-Pro_%E2%82%AC%CC%B62%CC%B6.%CC%B69%CC%B69%CC%B6_%E2%86%92_%E2%82%AC1.50_%C2%B7_until_1_Jan-FFC72C?style=for-the-badge&labelColor=B8860B" alt="Holiday sale: Pocket LLM Pro 1.50 EUR instead of 2.99 EUR until 1 Jan"></a>
 </p>
 <p>
-  <a href="https://play.google.com/store/apps/details?id=io.github.dineshsoudagar.pocketllm"><img src="https://img.shields.io/badge/Google_Play-v1.7.13-34A853?style=for-the-badge&logo=googleplay&logoColor=white&labelColor=1A73E8" alt="Google Play v1.7.13"></a>&nbsp;<a href="https://play.google.com/store/apps/details?id=io.github.dineshsoudagar.pocketllm"><img src="https://img.shields.io/badge/-Newly_released-34A853?style=for-the-badge&labelColor=555" alt="Newly released on Google Play"></a>&nbsp;&nbsp;<a href="https://play.google.com/store/apps/details?id=io.github.dineshsoudagar.pocketllm"><b>⬇️ Get it on Google Play</b></a>
+  <a href="https://play.google.com/store/apps/details?id=io.github.dineshsoudagar.pocketllm"><img src="https://img.shields.io/badge/Google_Play-v1.7.14-34A853?style=for-the-badge&logo=googleplay&logoColor=white&labelColor=1A73E8" alt="Google Play v1.7.14"></a>&nbsp;<a href="https://play.google.com/store/apps/details?id=io.github.dineshsoudagar.pocketllm"><img src="https://img.shields.io/badge/-Newly_released-34A853?style=for-the-badge&labelColor=555" alt="Newly released on Google Play"></a>&nbsp;&nbsp;<a href="https://play.google.com/store/apps/details?id=io.github.dineshsoudagar.pocketllm"><b>⬇️ Get it on Google Play</b></a>
 </p>
 <p>
-  <a href="https://github.com/dineshsoudagar/local-llms-on-android/releases/download/v1.7.1/pocket_llm_v1.7.1.apk"><img src="https://img.shields.io/badge/GitHub_APK-v1.7.1-2ea44f?style=for-the-badge&logo=github&logoColor=white&labelColor=24292f" alt="GitHub APK v1.7.1"></a>&nbsp;<a href="https://github.com/dineshsoudagar/local-llms-on-android/releases"><img src="https://img.shields.io/github/downloads/dineshsoudagar/local-llms-on-android/total?style=for-the-badge&label=&color=0969da&labelColor=555&logo=data%3Aimage%2Fsvg%2Bxml%3Bbase64%2CPHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCIgZmlsbD0ibm9uZSIgc3Ryb2tlPSJ3aGl0ZSIgc3Ryb2tlLXdpZHRoPSIyLjQiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCI%2BPHBhdGggZD0iTTEyIDN2MTIiLz48cGF0aCBkPSJNNyAxMGw1IDUgNS01Ii8%2BPHBhdGggZD0iTTQgMTd2M2gxNnYtMyIvPjwvc3ZnPg%3D%3D" alt="Total APK downloads"></a>&nbsp;&nbsp;<a href="https://github.com/dineshsoudagar/local-llms-on-android/releases/download/v1.7.1/pocket_llm_v1.7.1.apk"><b>⬇️ Download APK</b></a>
+  <a href="https://github.com/dineshsoudagar/local-llms-on-android/releases/download/v1.7.2/pocket_llm_v1.7.2.apk"><img src="https://img.shields.io/badge/GitHub_APK-v1.7.2-2ea44f?style=for-the-badge&logo=github&logoColor=white&labelColor=24292f" alt="GitHub APK v1.7.2"></a>&nbsp;<a href="https://github.com/dineshsoudagar/local-llms-on-android/releases"><img src="https://img.shields.io/github/downloads/dineshsoudagar/local-llms-on-android/total?style=for-the-badge&label=&color=0969da&labelColor=555&logo=data%3Aimage%2Fsvg%2Bxml%3Bbase64%2CPHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCIgZmlsbD0ibm9uZSIgc3Ryb2tlPSJ3aGl0ZSIgc3Ryb2tlLXdpZHRoPSIyLjQiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCI%2BPHBhdGggZD0iTTEyIDN2MTIiLz48cGF0aCBkPSJNNyAxMGw1IDUgNS01Ii8%2BPHBhdGggZD0iTTQgMTd2M2gxNnYtMyIvPjwvc3ZnPg%3D%3D" alt="Total APK downloads"></a>&nbsp;&nbsp;<a href="https://github.com/dineshsoudagar/local-llms-on-android/releases/download/v1.7.2/pocket_llm_v1.7.2.apk"><b>⬇️ Download APK</b></a>
 </p>
 
 
@@ -65,7 +65,7 @@ Turn your Android phone into a **local LLM server for your home network**, or ch
 
 ## 🆚 GitHub vs Google Play
 
-| | GitHub (v1.7.1) | Google Play (v1.7.9) |
+| | GitHub (v1.7.2) | Google Play (v1.7.14) |
 |---|:---:|:---:|
 | 💬 Offline chat with history | ✅ | ✅ |
 | 🧠 Gemma 4, Qwen3, DeepSeek R1, own `.litertlm` | ✅ | ✅ |
@@ -86,20 +86,21 @@ Feedback or ideas? Email me at [dinesh@100paths.de](mailto:dinesh@100paths.de).
 
 ---
 
-## 🆕 New in v1.7.1
+## 🆕 New in v1.7.2
 
-Changes since v1.7.0:
+Changes since v1.7.1:
 
-- 🧠 **Gemma 4 E2B and E4B:** Corrected model files fix garbled or repeated text in long chats on the GPU. Phones with the old files get a one-time prompt to update.
-- 🔁 **Looping replies:** A reply that starts repeating itself is stopped, empty replies show a retry hint, and Gemma uses Google's recommended sampling.
-- 🌐 **LAN server:** Upload `.txt` and `.md` files in the web UI, next to PDFs and images.
-- 📎 **Attachments:** `.md` files can be picked in the chat, and a compact attachment bar sits above the message box.
-- ⚙️ **Settings:** Cleaner Settings and model settings pages; the context warning only shows above your phone's estimated limit.
-- 🚩 **Reporting:** Pick a reason when you report a response.
-- 📱 **Android 7 to 15:** Fixes crashes on older Android versions and fills the system bars on Android 15+.
-- ⬆️ **LiteRT-LM 0.19.1** and stability fixes.
+- 🧹 **Unload a model:** Free its memory from the model picker or Manage models. It stays unloaded until you load it again ([#37](https://github.com/dineshsoudagar/local-llms-on-android/issues/37)).
+- ⚙️ **Load model automatically:** Choose whether your model loads when the app opens. The app asks once, and the switch is in Settings.
+- ⌨️ **Keyboard:** Opens from the whole message box and hides when you scroll, send or tap elsewhere.
+- 📜 **Long answers:** Touching a long answer no longer jumps back to its start.
+- 📱 **Android 7 to 9:** Fixed a crash when the app starts.
+- 🛑 **Stop:** Stopping a reply right after it starts no longer crashes the app.
+- 🌐 **Downloads and LAN server:** Fixed crashes when a model download or the LAN server starts, and when a long download reaches Android's time limit.
+- 🧊 **Loading:** Fewer freezes while a model loads on the GPU (Android 10 and up).
+- 🛠️ **False error:** Leaving the app while a model loads no longer shows an error on the next start.
 
-#### ⬇️ [Download the v1.7.1 APK](https://github.com/dineshsoudagar/local-llms-on-android/releases/download/v1.7.1/pocket_llm_v1.7.1.apk) · [All releases](https://github.com/dineshsoudagar/local-llms-on-android/releases)
+#### ⬇️ [Download the v1.7.2 APK](https://github.com/dineshsoudagar/local-llms-on-android/releases/download/v1.7.2/pocket_llm_v1.7.2.apk) · [All releases](https://github.com/dineshsoudagar/local-llms-on-android/releases)
 
 ---
 
@@ -161,11 +162,11 @@ Changes since v1.7.0:
 
 ---
 
-## 📦 Download APK - v1.7.1
+## 📦 Download APK - v1.7.2
 
 One APK for all phones.
 
-#### ➡️ [Download APK](https://github.com/dineshsoudagar/local-llms-on-android/releases/download/v1.7.1/pocket_llm_v1.7.1.apk)
+#### ➡️ [Download APK](https://github.com/dineshsoudagar/local-llms-on-android/releases/download/v1.7.2/pocket_llm_v1.7.2.apk)
 
 Models are **not bundled inside the APK**. After installation, choose and download the models you want directly on device.
 

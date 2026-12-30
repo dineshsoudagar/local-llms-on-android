@@ -5,8 +5,9 @@ import android.app.Activity
 import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
-import androidx.appcompat.app.AlertDialog
+import androidx.annotation.StringRes
 import androidx.core.app.ActivityCompat
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
 
 /**
  * Shown after the camera permission was denied. While Android still shows its own prompt the
@@ -20,14 +21,15 @@ object CameraPermissionPrompt {
 
     fun show(
         activity: Activity,
+        @StringRes retryMessage: Int = R.string.camera_permission_retry_message,
         onTryAgain: () -> Unit,
         onOpenSettings: () -> Unit,
         onCancel: () -> Unit
     ) {
         val permanent = isPermanentlyDenied(activity)
-        AlertDialog.Builder(activity)
+        MaterialAlertDialogBuilder(activity)
             .setTitle(R.string.camera_permission_title)
-            .setMessage(if (permanent) R.string.camera_permission_settings_message else R.string.camera_permission_retry_message)
+            .setMessage(if (permanent) R.string.camera_permission_settings_message else retryMessage)
             .setPositiveButton(if (permanent) R.string.camera_permission_open_settings else R.string.camera_permission_try_again) { _, _ ->
                 if (permanent) {
                     openAppSettings(activity)

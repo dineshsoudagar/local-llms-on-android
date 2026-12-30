@@ -24,7 +24,27 @@ data class ModelLoadRecord(
 enum class InterruptedLoadCause {
     NATIVE_CRASH,
     LOW_MEMORY,
-    UNKNOWN
+
+    /** The user had left or closed the app, or it was updated: this says nothing about the model. */
+    APP_LEFT,
+    UNKNOWN;
+
+    companion object {
+        /** Turns Android's exit record (API 30+) into a cause. [importance] tells whether the app was still in use. */
+        fun of(exitReason: Int, importance: Int): InterruptedLoadCause = when (exitReason) {
+            ApplicationExitInfo.REASON_CRASH_NATIVE -> NATIVE_CRASH
+            ApplicationExitInfo.REASON_CRASH,
+            ApplicationExitInfo.REASON_ANR,
+            ApplicationExitInfo.REASON_INITIALIZATION_FAILURE -> UNKNOWN
+            ApplicationExitInfo.REASON_USER_REQUESTED,
+            ApplicationExitInfo.REASON_PACKAGE_UPDATED -> APP_LEFT
+            else -> when {
+                importance >= ActivityManager.RunningAppProcessInfo.IMPORTANCE_CACHED -> APP_LEFT
+                exitReason == ApplicationExitInfo.REASON_LOW_MEMORY -> LOW_MEMORY
+                else -> UNKNOWN
+            }
+        }
+    }
 }
 
 /** What a load failure message says went wrong, so the recovery dialog can give fitting advice. */
@@ -54,17 +74,22 @@ class ModelLoadCoordinator(initialRecord: ModelLoadRecord? = null) {
     var record: ModelLoadRecord? = initialRecord
         private set
 
+    /** A load cut short becomes a failure, unless the user had left the app: then it may simply load again. */
     fun recoverInterrupted(
         nowMillis: Long,
         cause: InterruptedLoadCause = InterruptedLoadCause.UNKNOWN
     ): ModelLoadRecord? {
         val current = record ?: return null
         if (current.phase == ModelLoadPhase.INITIALIZING) {
-            record = current.copy(
-                phase = ModelLoadPhase.FAILED,
-                timestampMillis = nowMillis,
-                failureReason = interruptedReason(cause)
-            )
+            record = if (cause == InterruptedLoadCause.APP_LEFT) {
+                null
+            } else {
+                current.copy(
+                    phase = ModelLoadPhase.FAILED,
+                    timestampMillis = nowMillis,
+                    failureReason = interruptedReason(cause)
+                )
+            }
         }
         return record
     }
@@ -76,7 +101,7 @@ class ModelLoadCoordinator(initialRecord: ModelLoadRecord? = null) {
         InterruptedLoadCause.LOW_MEMORY ->
             "The app stopped while this model was loading because Android ran out of memory. " +
                 "Try a smaller model, a shorter context length, or closing other apps."
-        InterruptedLoadCause.UNKNOWN ->
+        InterruptedLoadCause.APP_LEFT, InterruptedLoadCause.UNKNOWN ->
             "The app stopped while this model was loading. It will not be retried automatically."
     }
 
@@ -201,14 +226,11 @@ object ProcessExitInspector {
     @RequiresApi(Build.VERSION_CODES.R)
     private fun lastExitCause(context: Context, loadStartedAtMillis: Long): InterruptedLoadCause {
         val exitInfo = context.getSystemService(ActivityManager::class.java)
-            ?.getHistoricalProcessExitReasons(context.packageName, 0, 1)
-            ?.firstOrNull()
+            ?.getHistoricalProcessExitReasons(context.packageName, 0, 0)
+            // The list also holds helper processes such as WebView's. The newest record comes first.
+            ?.firstOrNull { it.processName == context.applicationInfo.processName }
             ?: return InterruptedLoadCause.UNKNOWN
         if (exitInfo.timestamp < loadStartedAtMillis) return InterruptedLoadCause.UNKNOWN
-        return when (exitInfo.reason) {
-            ApplicationExitInfo.REASON_CRASH_NATIVE -> InterruptedLoadCause.NATIVE_CRASH
-            ApplicationExitInfo.REASON_LOW_MEMORY -> InterruptedLoadCause.LOW_MEMORY
-            else -> InterruptedLoadCause.UNKNOWN
-        }
+        return InterruptedLoadCause.of(exitInfo.reason, exitInfo.importance)
     }
 }

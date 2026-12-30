@@ -42,7 +42,9 @@ import android.util.TypedValue
 import android.view.Gravity
 import android.view.WindowManager
 import android.view.LayoutInflater
+import android.view.MotionEvent
 import android.view.View
+import android.view.ViewConfiguration
 import android.view.ViewGroup
 import android.widget.ArrayAdapter
 import android.widget.Button
@@ -76,6 +78,10 @@ import androidx.camera.core.Preview
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.view.PreviewView
 import androidx.core.content.ContextCompat
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.updatePadding
 import androidx.core.content.res.ResourcesCompat
 import androidx.core.view.GravityCompat
 import androidx.drawerlayout.widget.DrawerLayout
@@ -108,6 +114,7 @@ import java.io.IOException
 import java.util.Locale
 import kotlin.math.ceil
 import kotlin.math.max
+import kotlin.math.abs
 
 open class PocketChatActivity : AppCompatActivity(), ProFeatureLauncher {
 
@@ -227,7 +234,8 @@ open class PocketChatActivity : AppCompatActivity(), ProFeatureLauncher {
         override val isModelLoading: Boolean get() = chatController?.state?.value?.isLoading == true
         // The chat model's GPU memory must be free, or the test would measure what is left over.
         override fun unloadModelForProbe(message: String): () -> Unit {
-            val modelToReload = currentModel
+            // A model the user had unloaded stays unloaded after the test.
+            val modelToReload = currentModel?.takeIf { chatController != null || modelPreparationJob?.isActive == true }
             cancelCurrentInitializationMarker()
             val controller = chatController
             val snapshot = controller?.snapshotActiveChat() ?: retainedState.pendingModelLoadSnapshot
@@ -240,7 +248,7 @@ open class PocketChatActivity : AppCompatActivity(), ProFeatureLauncher {
             }
             renderNoControllerState(message, preserveTranscript = true)
             return {
-                modelToReload?.let { requestModelLoad(it, snapshot) }
+                if (modelToReload != null) requestModelLoad(modelToReload, snapshot) else showModelNotLoaded()
             }
         }
     }
@@ -252,7 +260,15 @@ open class PocketChatActivity : AppCompatActivity(), ProFeatureLauncher {
     private lateinit var drawerSessionsAdapter: DrawerSessionsAdapter
     private lateinit var chatRecyclerView: RecyclerView
     private val ratingPrompt by lazy { RatingPromptTracker(this) }
+    private var autoLoadDialog: AlertDialog? = null
+    /** The automatic loading dialog is up at app start; other start pop-ups wait for it. */
+    private var showAutoLoadAtStart = false
     private lateinit var inputEditText: EditText
+    private var fingerDown = false
+    private var hideKeyboardOnRelease = false
+    private var outsideTap = false
+    private var outsideTapX = 0f
+    private var outsideTapY = 0f
     private lateinit var modelLoadingCard: ModelLoadingCard
     private lateinit var toolbarSubtitleView: TextView
     private lateinit var toolbarModelSelector: View
@@ -425,7 +441,7 @@ open class PocketChatActivity : AppCompatActivity(), ProFeatureLauncher {
             }
             translatorLoadStartedAt = System.currentTimeMillis()
             // The snapshot carries the open chat over to the new model.
-            requestModelLoad(descriptor, chatController?.snapshotActiveChat())
+            requestModelLoad(descriptor, chatController?.snapshotActiveChat() ?: retainedState.pendingModelLoadSnapshot)
             return null
         }
 
@@ -605,6 +621,7 @@ open class PocketChatActivity : AppCompatActivity(), ProFeatureLauncher {
         thinkingToggle.compoundDrawableTintList = ContextCompat.getColorStateList(this, R.color.think_chip_content)
         newChatButton = findViewById(R.id.newChatButton)
         inputEditText = findViewById(R.id.userInput)
+        setUpMessageBoxKeyboard()
         sendButton = findViewById(R.id.sendButton)
         contextUsageIndicator = findViewById(R.id.contextUsageIndicator)
         contextUsageIndicator.setOnClickListener {
@@ -626,13 +643,10 @@ open class PocketChatActivity : AppCompatActivity(), ProFeatureLauncher {
         refinePromptButton = findViewById(R.id.refinePromptButton)
         imageModeStatus = findViewById(R.id.imageModeStatus)
         noModelHint = findViewById(R.id.noModelHint)
-        val noModelLink = getString(R.string.no_model_hint_link)
-        noModelHint.text = SpannableString(getString(R.string.no_model_hint_text) + " " + noModelLink).apply {
-            val start = length - noModelLink.length
-            setSpan(ForegroundColorSpan(resolveThemeColor(R.attr.colorSendFill)), start, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-            setSpan(android.text.style.StyleSpan(android.graphics.Typeface.BOLD), start, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        noModelHint.setOnClickListener {
+            val unloaded = unloadedModel()
+            if (unloaded != null) handleModelSelection(unloaded) else showManageModelsDialog()
         }
-        noModelHint.setOnClickListener { showManageModelsDialog() }
         galleryOcrButton = findViewById(R.id.galleryOcrButton)
         cameraOcrButton = findViewById(R.id.cameraOcrButton)
         pendingImageInputsScroll = findViewById(R.id.pendingImageInputsScroll)
@@ -695,7 +709,12 @@ open class PocketChatActivity : AppCompatActivity(), ProFeatureLauncher {
         )
         chatAdapter.setMagicNote(magicActionsNote())
 
-        chatRecyclerView.layoutManager = LinearLayoutManager(this)
+        chatRecyclerView.layoutManager = object : LinearLayoutManager(this) {
+            // A touched message takes the focus, and the list would jump to the start of a long one under the
+            // finger. Moving the focus with a hardware keyboard still scrolls.
+            override fun onRequestChildFocus(parent: RecyclerView, state: RecyclerView.State, child: View, focused: View?) =
+                parent.isInTouchMode || super.onRequestChildFocus(parent, state, child, focused)
+        }
         chatRecyclerView.adapter = chatAdapter
         chatRecyclerView.itemAnimator = null
         chatAdapter.registerAdapterDataObserver(chatAdapterObserver)
@@ -709,6 +728,7 @@ open class PocketChatActivity : AppCompatActivity(), ProFeatureLauncher {
         chatRecyclerView.addOnScrollListener(object : RecyclerView.OnScrollListener() {
             override fun onScrollStateChanged(recyclerView: RecyclerView, newState: Int) {
                 super.onScrollStateChanged(recyclerView, newState)
+                if (newState == RecyclerView.SCROLL_STATE_DRAGGING && inputEditText.isFocused) hideKeyboard()
                 if (newState == RecyclerView.SCROLL_STATE_DRAGGING && chatController?.state?.value?.isGenerating == true) {
                     autoScrollDuringGeneration = false
                     autoScrollPendingFinalUpdate = false
@@ -778,7 +798,9 @@ open class PocketChatActivity : AppCompatActivity(), ProFeatureLauncher {
             observeController(retainedController)
             applyChatState(retainedController.state.value)
         } else {
-            val startupModel = currentModel
+            // A load the user asked for just before the screen was rebuilt carries on.
+            val requestedModel = retainedState.requestedModelId?.let(ModelRegistry::findById)
+            val startupModel = requestedModel ?: currentModel
             val failedStartupLoad = startupModel?.let { model ->
                 modelLoadCoordinator.record?.takeIf {
                     it.modelId == model.id && it.phase == ModelLoadPhase.FAILED
@@ -791,7 +813,20 @@ open class PocketChatActivity : AppCompatActivity(), ProFeatureLauncher {
                     preserveTranscript = false
                 )
             } else if (startupModel != null && modelFileResolver.isModelAvailable(startupModel)) {
-                requestModelLoad(startupModel, activeChatSnapshot = null)
+                showAutoLoadAtStart = ModelAutoLoadPolicy.shouldOfferChoice(
+                    alreadyChosen = settingsStore.hasChosenAutoLoad(),
+                    modelOnPhone = true,
+                    busy = requestedModel != null || LanServerFeature.isRunning() ||
+                        intent.hasExtra(SharedContent.EXTRA_ACTION) ||
+                        !LegalConsentStore(this).hasAcceptedCurrentVersion()
+                )
+                if (showAutoLoadAtStart) {
+                    showModelNotLoaded()
+                } else if (mayLoadUnasked(loadRequested = requestedModel != null)) {
+                    requestModelLoad(startupModel, retainedState.pendingModelLoadSnapshot)
+                } else {
+                    showModelNotLoaded()
+                }
             } else {
                 if (startupModel != null) {
                     currentModel = null
@@ -815,7 +850,15 @@ open class PocketChatActivity : AppCompatActivity(), ProFeatureLauncher {
 
         chatRecyclerView.post {
             LegalDialogs.showConsentIfNeeded(this, LegalConsentStore(this))
-            if (savedInstanceState == null) offerModelFileUpdate()
+            if (showAutoLoadAtStart) {
+                showAutoLoadDialog(getString(R.string.auto_load_dialog_title)) { automatic ->
+                    if (automatic) currentModel?.let { requestModelLoad(it, retainedState.pendingModelLoadSnapshot) }
+                    offerModelFileUpdate()
+                    proGate.onMainScreenShown(this)
+                }
+            } else if (savedInstanceState == null) {
+                offerModelFileUpdate()
+            }
         }
 
         TranslatorFeature.chatHost = translatorHost
@@ -831,7 +874,7 @@ open class PocketChatActivity : AppCompatActivity(), ProFeatureLauncher {
         updateKeepScreenOn()
         // Tries may have been used in the Translator or Image tools screens.
         refreshProBadges()
-        proGate.onMainScreenShown(this)
+        if (!showAutoLoadAtStart) proGate.onMainScreenShown(this)
     }
 
     /** Keeps the screen on while the context test or the LAN server runs, so the phone doesn't lock mid-way. */
@@ -866,6 +909,7 @@ open class PocketChatActivity : AppCompatActivity(), ProFeatureLauncher {
     }
 
     override fun onDestroy() {
+        LoadingFrameGate.setLoading(this, false)
         if (TranslatorFeature.chatHost === translatorHost) TranslatorFeature.chatHost = null
         proGateInstance?.close()
         proGateInstance = null
@@ -894,6 +938,7 @@ open class PocketChatActivity : AppCompatActivity(), ProFeatureLauncher {
         clearPendingImageInputs()
         modelDialogViews?.dialog?.dismiss()
         modelRecoveryDialog?.dismiss()
+        autoLoadDialog?.dismiss()
         modelPickerPopup?.dismiss()
         super.onDestroy()
     }
@@ -906,7 +951,7 @@ open class PocketChatActivity : AppCompatActivity(), ProFeatureLauncher {
     private fun requireUsableController(): PersistentChatController? {
         val controller = chatController
         if (controller == null) {
-            showTransientMessage(getString(R.string.model_required_message))
+            showTransientMessage(getString(if (unloadedModel() != null) R.string.model_load_first else R.string.model_required_message))
             showModelPickerPopup()
             return null
         }
@@ -917,6 +962,77 @@ open class PocketChatActivity : AppCompatActivity(), ProFeatureLauncher {
         }
 
         return controller
+    }
+
+    /**
+     * The whole message box opens the keyboard, not only the line of text in it: the box looks like one
+     * field, and taps on its padding or between the buttons used to do nothing.
+     */
+    private fun setUpMessageBoxKeyboard() {
+        inputEditText.setOnClickListener { showMessageKeyboard() }
+        // A slow press on an empty field selects nothing, and Android would not open the keyboard for it.
+        inputEditText.setOnLongClickListener {
+            if (inputEditText.text.isEmpty()) showMessageKeyboard()
+            false
+        }
+        findViewById<View>(R.id.inputComposer).setOnClickListener {
+            inputEditText.setSelection(inputEditText.text.length)
+            showMessageKeyboard()
+        }
+        // Message texts are selectable, so tapping or selecting one takes the focus. What is typed would go
+        // nowhere then, so the keyboard goes too. It waits for the finger to lift: a list that moves during a
+        // long press would stretch the selection over many lines.
+        inputEditText.viewTreeObserver.addOnGlobalFocusChangeListener { oldFocus, newFocus ->
+            if (oldFocus !== inputEditText || newFocus !is TextView || newFocus is EditText) return@addOnGlobalFocusChangeListener
+            if (fingerDown) hideKeyboardOnRelease = true else hideKeyboard()
+        }
+    }
+
+    private fun showMessageKeyboard() {
+        inputEditText.requestFocus()
+        WindowCompat.getInsetsController(window, inputEditText).show(WindowInsetsCompat.Type.ime())
+    }
+
+    /** Hides the keyboard and stops the blinking cursor of the text field it was typing into. */
+    private fun hideKeyboard() {
+        (currentFocus as? EditText)?.clearFocus()
+        WindowCompat.getInsetsController(window, inputEditText).hide(WindowInsetsCompat.Type.ime())
+    }
+
+    /**
+     * The keyboard is there only while a message is being written: a tap outside the message box ends it,
+     * as do scrolling the chat, opening the menu and sending. Without this only Back hides the keyboard,
+     * and one Back too many leaves the app.
+     */
+    override fun dispatchTouchEvent(event: MotionEvent): Boolean {
+        when (event.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                fingerDown = true
+                hideKeyboardOnRelease = false
+                outsideTapX = event.x
+                outsideTapY = event.y
+                outsideTap = inputEditText.isFocused && !isInMessageBox(event)
+            }
+            MotionEvent.ACTION_POINTER_DOWN, MotionEvent.ACTION_CANCEL -> outsideTap = false
+            MotionEvent.ACTION_MOVE -> {
+                val slop = ViewConfiguration.get(this).scaledTouchSlop
+                if (abs(event.x - outsideTapX) > slop || abs(event.y - outsideTapY) > slop) outsideTap = false
+            }
+        }
+        val handled = super.dispatchTouchEvent(event)
+        if (event.actionMasked == MotionEvent.ACTION_UP || event.actionMasked == MotionEvent.ACTION_CANCEL) {
+            fingerDown = false
+            if (hideKeyboardOnRelease || (outsideTap && inputEditText.isFocused)) hideKeyboard()
+            hideKeyboardOnRelease = false
+            outsideTap = false
+        }
+        return handled
+    }
+
+    private fun isInMessageBox(event: MotionEvent): Boolean {
+        val box = findViewById<View>(R.id.inputRow)
+        val at = IntArray(2).also(box::getLocationInWindow)
+        return event.x >= at[0] && event.x < at[0] + box.width && event.y >= at[1] && event.y < at[1] + box.height
     }
 
     private fun createSpeechInput(): SpeechInput {
@@ -1574,9 +1690,12 @@ open class PocketChatActivity : AppCompatActivity(), ProFeatureLauncher {
     private fun handleSendClick() {
         if (ImageGenFeature.instance?.isImageModeActive() == true) {
             ImageGenFeature.instance?.handleCreateImageSend(chatHost)
+            // The box is emptied only when the image is really started.
+            if (inputEditText.text.isEmpty()) hideKeyboard()
             return
         }
-        val controller = chatController ?: return
+        // With no model loaded this says so and opens the model list; the draft stays.
+        val controller = requireUsableController() ?: return
         if (isImagePreprocessingForSend || attachmentImportInProgress || audioPreparationJob?.isActive == true) {
             return
         }
@@ -1634,6 +1753,7 @@ open class PocketChatActivity : AppCompatActivity(), ProFeatureLauncher {
             if (started) {
                 confirmedAttachmentOperationKey = null
                 inputEditText.text.clear()
+                hideKeyboard()
                 clearPendingImageInputs(keepTempFilePaths = prompt.imageFilePaths.toSet())
                 clearSentAttachmentFromComposer()
                 refreshDrawerSessions()
@@ -1664,6 +1784,7 @@ open class PocketChatActivity : AppCompatActivity(), ProFeatureLauncher {
         }
         clearSpeechInputState()
         inputEditText.text.clear()
+        hideKeyboard()
         detachPendingImageInputs()
         applyChatState(controller.state.value)
 
@@ -3433,9 +3554,9 @@ open class PocketChatActivity : AppCompatActivity(), ProFeatureLauncher {
                 showTransientMessage(getString(R.string.download_notification_complete, state.modelName))
 
                 ModelDownloadStateStore.clearTerminalState(state.modelId)
-                // With no chat model loaded yet, start the one that just finished downloading.
+                // With no chat model loaded yet, start the one that just finished downloading, if that is wanted.
                 if (chatController == null) {
-                    ModelRegistry.findById(state.modelId)?.let { handleModelSelection(it) }
+                    ModelRegistry.findById(state.modelId)?.let(::onModelAdded)
                 } else if (currentModel?.id == state.modelId &&
                     chatController?.state?.value?.isGenerating == false && !LanServerFeature.isRunning()
                 ) {
@@ -3548,7 +3669,7 @@ open class PocketChatActivity : AppCompatActivity(), ProFeatureLauncher {
             ImageGenFeature.instance?.loadCustomModels(this@PocketChatActivity)
             refreshModelSelectionDialog()
             if (isChat) {
-                ModelRegistry.findById(id)?.let(::handleModelSelection)
+                ModelRegistry.findById(id)?.let(::onModelAdded)
             } else {
                 showTransientMessage(getString(R.string.local_import_image_done, displayName))
             }
@@ -3603,7 +3724,7 @@ open class PocketChatActivity : AppCompatActivity(), ProFeatureLauncher {
                 onSuccess = { descriptor ->
                     ModelRegistry.loadCustomModels(this@PocketChatActivity)
                     refreshModelSelectionDialog()
-                    handleModelSelection(descriptor)
+                    onModelAdded(descriptor)
                 },
                 onFailure = { error ->
                     MaterialAlertDialogBuilder(this@PocketChatActivity)
@@ -3621,6 +3742,11 @@ open class PocketChatActivity : AppCompatActivity(), ProFeatureLauncher {
         activeChatSnapshot: ActiveChatSnapshot?
     ) {
         modelPreparationJob?.cancel()
+        // A model picked elsewhere (the translator) loads now; the dialog comes back at the next start.
+        autoLoadDialog?.dismiss()
+        settingsStore.saveModelUnloaded(false)
+        retainedState.requestedModelId = descriptor.id
+        retainedState.pendingModelLoadSnapshot = activeChatSnapshot
         modelPreparationJob = lifecycleScope.launch {
             val initialPreflight = withContext(Dispatchers.IO) {
                 modelPreflightChecker.checkLoad(descriptor, descriptor.approxDownloadBytes)
@@ -3652,6 +3778,149 @@ open class PocketChatActivity : AppCompatActivity(), ProFeatureLauncher {
                 BackendInitializationPolicy(allowCpuFallback = preflight.allowCpuFallback)
             )
         }
+        updateNoModelHint()
+    }
+
+    /** Whether a model may load now without the user asking: the setting is on and they did not unload one. */
+    private fun mayLoadUnasked(loadRequested: Boolean = false): Boolean =
+        ModelAutoLoadPolicy.mayLoad(settingsStore.loadAutoLoadModel(), settingsStore.isModelUnloaded(), loadRequested)
+
+    /** A model that just arrived (download or import): loaded when that is wanted, else only selectable. */
+    private fun onModelAdded(descriptor: ModelDescriptor) {
+        // While the dialog is open, another model that arrives waits for it too.
+        val dialogOpen = autoLoadDialog != null || showAutoLoadAtStart
+        val showDialog = ModelAutoLoadPolicy.shouldOfferChoice(
+            alreadyChosen = settingsStore.hasChosenAutoLoad(),
+            modelOnPhone = modelFileResolver.isModelAvailable(descriptor),
+            busy = dialogOpen || chatController != null || modelPreparationJob?.isActive == true
+        )
+        if (!showDialog && !dialogOpen && mayLoadUnasked()) {
+            handleModelSelection(descriptor)
+            return
+        }
+        if (currentModel == null) {
+            currentModel = descriptor
+            retainedState.modelId = descriptor.id
+            modelSelectionStore.saveSelectedModel(descriptor.id)
+            ensureImageInputModeAllowedForCurrentModel()
+        }
+        if (chatController == null) showModelNotLoaded()
+        refreshModelSelectionDialog()
+        if (showDialog) {
+            showAutoLoadDialog(getString(R.string.auto_load_dialog_new_title, descriptor.displayName)) { automatic ->
+                if (automatic) handleModelSelection(descriptor)
+            }
+            return
+        }
+        showTransientMessage(getString(R.string.model_added_not_loaded, descriptor.displayName))
+    }
+
+    /** One-time dialog with the automatic loading switch. Back counts as Done, with the switch as it stands. */
+    private fun showAutoLoadDialog(title: String, onClosed: (automatic: Boolean) -> Unit) {
+        if (isFinishing || isDestroyed) return
+        val view = layoutInflater.inflate(R.layout.dialog_auto_load, null)
+        val switch = view.findViewById<MaterialSwitch>(R.id.autoLoadSwitch)
+        val hint = view.findViewById<TextView>(R.id.autoLoadHint)
+        fun show(on: Boolean) = hint.setText(if (on) R.string.auto_load_dialog_on else R.string.auto_load_dialog_off)
+        // The dialog itself comes back after a rotation, so the view does not restore its own state.
+        switch.isSaveEnabled = false
+        switch.isChecked = retainedState.autoLoadSwitchOn
+        show(switch.isChecked)
+        switch.setOnCheckedChangeListener { _, on ->
+            retainedState.autoLoadSwitchOn = on
+            show(on)
+        }
+        fun close(automatic: Boolean) {
+            showAutoLoadAtStart = false
+            settingsStore.saveAutoLoadModel(automatic)
+            if (automatic) settingsStore.saveModelUnloaded(false)
+            refreshSettingsPage()
+            onClosed(automatic)
+        }
+        autoLoadDialog = MaterialAlertDialogBuilder(this)
+            .setTitle(title)
+            .setView(view)
+            .setPositiveButton(R.string.auto_load_dialog_done) { _, _ -> close(switch.isChecked) }
+            .setOnCancelListener { close(switch.isChecked) }
+            .setOnDismissListener {
+                autoLoadDialog = null
+                showAutoLoadAtStart = false
+            }
+            .create()
+            .apply {
+                // A stray tap next to the dialog must not close it.
+                setCanceledOnTouchOutside(false)
+                show()
+            }
+    }
+
+    /** True while [descriptor] is in memory or on its way there. */
+    private fun isModelInMemory(descriptor: ModelDescriptor): Boolean {
+        val state = chatController?.state?.value ?: return false
+        return descriptor.id == currentModel?.id && (state.isReady || state.isLoading)
+    }
+
+    /** The selected model when it is on the phone but not in memory, and its last load did not fail. */
+    private fun unloadedModel(): ModelDescriptor? = currentModel?.takeIf { model ->
+        chatController == null && modelPreparationJob?.isActive != true &&
+            modelLoadCoordinator.record?.let { it.modelId == model.id && it.phase == ModelLoadPhase.FAILED } != true &&
+            modelFileResolver.isModelAvailable(model)
+    }
+
+    /** Frees the model's memory on the user's request. It stays unloaded until they load a model again. */
+    private fun unloadModel() {
+        if (ContextProbeFeature.instance?.isRunning() == true) return
+        if (LanServerFeature.isRunning()) {
+            offerStopLanServer(::unloadModel)
+            return
+        }
+        if (isImagePreprocessingForSend || attachmentImportInProgress || audioPreparationJob?.isActive == true) {
+            showTransientMessage(getString(R.string.model_switch_generation_blocked))
+            return
+        }
+        val controller = chatController
+        if (controller?.state?.value?.isGenerating != true) {
+            unloadModelNow()
+            return
+        }
+        // Stop the reply first, so the part already written is kept in the chat.
+        controller.cancelGeneration()
+        lifecycleScope.launch {
+            controller.state.first { !it.isGenerating }
+            if (chatController === controller) unloadModelNow()
+        }
+    }
+
+    private fun unloadModelNow() {
+        modelPreparationJob?.cancel()
+        modelPreparationJob = null
+        // Without this the next start would take the cancelled load for a crash.
+        cancelCurrentInitializationMarker()
+        val snapshot = chatController?.snapshotActiveChat() ?: retainedState.pendingModelLoadSnapshot
+        settingsStore.saveModelUnloaded(true)
+        releaseChatController()
+        retainedState.requestedModelId = null
+        retainedState.pendingModelLoadSnapshot = snapshot
+        showModelNotLoaded()
+        refreshModelSelectionDialog()
+        currentModel?.let { showTransientMessage(getString(R.string.model_unloaded_message, it.displayName)) }
+    }
+
+    /** Closes the controller and forgets it everywhere; a closed one must never be handed out again. */
+    private fun releaseChatController() {
+        controllerStateJob?.cancel()
+        val controller = chatController ?: return
+        SharedChatControllerRegistry.clearIf(controller)
+        chatController = null
+        retainedState.chatController = null
+        controller.close()
+    }
+
+    /** The chat with its model out of memory: the open messages stay readable and one tap loads the model. */
+    private fun showModelNotLoaded() {
+        renderNoControllerState(getString(R.string.model_required_message), preserveTranscript = true)
+        chatAdapter.submitTurns(retainedState.pendingModelLoadSnapshot?.turns.orEmpty())
+        updateNoModelHint()
     }
 
     private fun startPreparedModelLoad(
@@ -3662,7 +3931,10 @@ open class PocketChatActivity : AppCompatActivity(), ProFeatureLauncher {
         cancelCurrentInitializationMarker()
         val attempt = modelLoadCoordinator.begin(descriptor.id, System.currentTimeMillis())
         persistModelLoadRecord()
+        retainedState.requestedModelId = null
         retainedState.pendingModelLoadSnapshot = activeChatSnapshot
+        // A controller whose load failed cannot be started again, so a retry needs a new one.
+        if (chatController?.state?.value?.let { it.isReady || it.isLoading } == false) releaseChatController()
         val controller = SharedChatControllerRegistry.getOrCreate(this, descriptor, policy)
         switchToController(descriptor, controller, activeChatSnapshot, attempt)
     }
@@ -3724,10 +3996,8 @@ open class PocketChatActivity : AppCompatActivity(), ProFeatureLauncher {
         cancelCurrentInitializationMarker()
         val snapshot = chatController?.snapshotActiveChat()
             ?: retainedState.pendingModelLoadSnapshot
-        controllerStateJob?.cancel()
-        chatController?.close()
-        chatController = null
-        retainedState.chatController = null
+        releaseChatController()
+        retainedState.requestedModelId = null
         retainedState.pendingModelLoadSnapshot = snapshot
         currentModel = descriptor
         retainedState.modelId = descriptor.id
@@ -3874,6 +4144,7 @@ open class PocketChatActivity : AppCompatActivity(), ProFeatureLauncher {
         } else {
             modelLoadingCard.hide(success = state.isReady)
         }
+        LoadingFrameGate.setLoading(this, state.isLoading && !state.isReady)
         inputEditText.alpha = if (state.isLoading && !state.isReady) 0.5f else 1f
         statusView.visibility = if (showInlineStatus && !showLoadingCard) View.VISIBLE else View.GONE
         applyStatusBackground(effectiveStatus)
@@ -4014,12 +4285,24 @@ open class PocketChatActivity : AppCompatActivity(), ProFeatureLauncher {
         updateChatToolChips()
         sendButton.visibility = View.VISIBLE
         stopButton.visibility = View.GONE
-        sendButton.isEnabled = false
+        sendButton.isEnabled = unloadedModel() != null
         stopButton.isEnabled = false
+        attachmentButton.isEnabled = true
+        updateWebSearchButton()
+        findViewById<AnswerLineView>(R.id.answerLine)?.setActive(false)
+        setStopGlow(false)
+        modelLoadingCard.hide(success = false)
+        inputEditText.alpha = 1f
+        lastChatState = null
+        LoadingFrameGate.setLoading(this, false)
+        findViewById<View>(R.id.chatGreeting)?.visibility = View.GONE
+        findViewById<View>(R.id.modelStateDot).backgroundTintList = ColorStateList.valueOf(getColor(R.color.pocket_faint))
         applyImageModeComposer()
         contextUsageIndicator.visibility = View.GONE
-        // With the no-model hint in the middle of the screen, the same request is not repeated here.
-        val shown = if (message == getString(R.string.model_required_message) && resources.getBoolean(R.bool.show_no_model_hint)) "" else message
+        // With the no-model hint on the screen, the same request is not repeated here.
+        val shown = if (message == getString(R.string.model_required_message) &&
+            (resources.getBoolean(R.bool.show_no_model_hint) || unloadedModel() != null)
+        ) "" else message
         statusView.text = shown
         statusView.visibility = if (shown.isBlank()) View.GONE else View.VISIBLE
         applyStatusBackground(shown)
@@ -4034,10 +4317,32 @@ open class PocketChatActivity : AppCompatActivity(), ProFeatureLauncher {
     private fun updateNoModelHint() {
         if (!::noModelHint.isInitialized) return
         val state = chatController?.state?.value
-        val show = resources.getBoolean(R.bool.show_no_model_hint) &&
+        val unloaded = if (activeDownloadModelId == null) unloadedModel() else null
+        val show = (unloaded != null || resources.getBoolean(R.bool.show_no_model_hint)) &&
             state?.isReady != true && state?.isLoading != true &&
             modelPreparationJob?.isActive != true && activeDownloadModelId == null
         noModelHint.visibility = if (show) View.VISIBLE else View.GONE
+        if (!show) {
+            chatRecyclerView.updatePadding(bottom = dp(8))
+            return
+        }
+        val link = getString(if (unloaded != null) R.string.model_not_loaded_link else R.string.no_model_hint_link)
+        val lead = if (unloaded != null) getString(R.string.model_not_loaded_text, unloaded.displayName)
+            else getString(R.string.no_model_hint_text)
+        noModelHint.text = SpannableString("$lead $link").apply {
+            val start = length - link.length
+            setSpan(ForegroundColorSpan(resolveThemeColor(R.attr.colorSendFill)), start, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            setSpan(android.text.style.StyleSpan(android.graphics.Typeface.BOLD), start, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        }
+        // In the middle of an empty chat; below the messages, on its own chip, when a chat is open.
+        val overChat = unloaded != null && !retainedState.pendingModelLoadSnapshot?.turns.isNullOrEmpty()
+        noModelHint.layoutParams = (noModelHint.layoutParams as android.widget.FrameLayout.LayoutParams).apply {
+            gravity = if (overChat) Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL else Gravity.CENTER
+            bottomMargin = if (overChat) dp(8) else 0
+        }
+        // Room under the last message, so it can scroll clear of the chip.
+        chatRecyclerView.updatePadding(bottom = if (overChat) dp(72) else dp(8))
+        if (overChat) noModelHint.setBackgroundResource(R.drawable.bg_status_chip) else noModelHint.background = null
     }
 
     private fun updateModelSelectorLabel() {
@@ -4095,6 +4400,7 @@ open class PocketChatActivity : AppCompatActivity(), ProFeatureLauncher {
             enabled: Boolean = true,
             actionText: String? = null,
             chevron: Boolean = false,
+            onAction: (() -> Unit)? = null,
             onClick: () -> Unit
         ) {
             val row = layoutInflater.inflate(R.layout.item_model_sheet_row, options, false)
@@ -4118,6 +4424,23 @@ open class PocketChatActivity : AppCompatActivity(), ProFeatureLauncher {
             if (actionText != null) {
                 actionView.text = actionText
                 actionView.visibility = View.VISIBLE
+                if (onAction != null) {
+                    // Its own button inside the row: a 36dp outline in a 48dp touch area.
+                    actionView.setTextColor(onSelectedColor)
+                    actionView.gravity = Gravity.CENTER
+                    actionView.minHeight = dp(48)
+                    actionView.background = android.graphics.drawable.InsetDrawable(
+                        GradientDrawable().apply {
+                            cornerRadius = dp(18).toFloat()
+                            setStroke(dp(1), onSelectedColor)
+                        }, 0, dp(6), 0, dp(6)
+                    )
+                    actionView.setPadding(dp(14), 0, dp(14), 0)
+                    actionView.setOnClickListener {
+                        popup.dismiss()
+                        onAction()
+                    }
+                }
             }
             when {
                 selected -> {
@@ -4211,8 +4534,7 @@ open class PocketChatActivity : AppCompatActivity(), ProFeatureLauncher {
             }
             val detail = listOfNotNull(
                 ModelTier.of(descriptor)?.let { getString(it.labelRes) },
-                descriptor.sizeLabel,
-                if (descriptor is GgufSpec) getString(R.string.pro_chip) else null
+                descriptor.sizeLabel
             ).joinToString(" · ")
             addRow(
                 descriptor.displayName,
@@ -4226,7 +4548,8 @@ open class PocketChatActivity : AppCompatActivity(), ProFeatureLauncher {
         }
         if (availableModels.isEmpty()) {
             addHeading(getString(R.string.model_sheet_empty_recommended))
-            val suggested = ModelRegistry.gemma4E2B
+            // Gemma needs LiteRT-LM, which 32-bit phones lack; they get the first model they can run.
+            val suggested = toDownload.firstOrNull { it.id == ModelRegistry.gemma4E2B.id } ?: toDownload.first()
             addDownloadRow(suggested)
             val rest = toDownload.filter { it.id != suggested.id }
             if (rest.isNotEmpty()) {
@@ -4236,14 +4559,18 @@ open class PocketChatActivity : AppCompatActivity(), ProFeatureLauncher {
         } else {
             addHeading(getString(R.string.model_section_on_phone))
             availableModels.forEach { descriptor ->
-                val loaded = descriptor.id == currentModel?.id && chatController != null
+                val loaded = isModelInMemory(descriptor)
                 val tier = ModelTier.of(descriptor)?.let { getString(it.labelRes) }
                 val detail = listOfNotNull(
                     if (loaded) getString(R.string.model_sheet_loaded) else null,
                     tier,
                     descriptor.sizeLabel
                 ).joinToString(" · ")
-                addRow(descriptor.displayName, detail, initials = initialsOf(descriptor), selected = loaded) {
+                addRow(
+                    descriptor.displayName, detail, initials = initialsOf(descriptor), selected = loaded,
+                    actionText = if (loaded) getString(R.string.model_action_unload) else null,
+                    onAction = if (loaded) ::unloadModel else null
+                ) {
                     handleModelSelection(descriptor)
                 }
             }
@@ -4410,10 +4737,7 @@ open class PocketChatActivity : AppCompatActivity(), ProFeatureLauncher {
     }
 
     private fun detachFailedController(descriptor: ModelDescriptor) {
-        controllerStateJob?.cancel()
-        chatController?.close()
-        chatController = null
-        retainedState.chatController = null
+        releaseChatController()
         retainedState.modelId = descriptor.id
         currentModel = descriptor
         renderNoControllerState(getString(R.string.model_recovery_continued), preserveTranscript = true)
@@ -4551,7 +4875,7 @@ open class PocketChatActivity : AppCompatActivity(), ProFeatureLauncher {
             inflater = inflater,
             container = container,
             descriptor = descriptor,
-            isCurrentModel = currentModel?.id == descriptor.id && chatController != null,
+            isCurrentModel = isModelInMemory(descriptor),
             onUseModel = { handleModelSelection(descriptor) }
         )
     }
@@ -4631,6 +4955,11 @@ open class PocketChatActivity : AppCompatActivity(), ProFeatureLauncher {
             isCurrentModel -> {
                 metaView.visibility = View.VISIBLE
                 metaView.text = descriptor.sizeLabel
+                actionButton.visibility = View.VISIBLE
+                actionButton.text = getString(R.string.model_action_unload)
+                actionButton.icon = null
+                styleModelOption(actionButton, ModelOptionAction.USE)
+                actionButton.setOnClickListener { unloadModel() }
             }
             isAvailable -> {
                 actionButton.visibility = View.VISIBLE
@@ -4850,6 +5179,10 @@ open class PocketChatActivity : AppCompatActivity(), ProFeatureLauncher {
         }
 
         drawerLayout.addDrawerListener(object : DrawerLayout.SimpleDrawerListener() {
+            override fun onDrawerStateChanged(newState: Int) {
+                if (newState != DrawerLayout.STATE_IDLE) hideKeyboard()
+            }
+
             override fun onDrawerOpened(drawerView: View) {
                 refreshProBadges()
                 if (proGate.isUnlocked()) ProUiFeature.instance?.playShine(findViewById<View>(R.id.drawerTitlePro))
@@ -5221,7 +5554,8 @@ open class PocketChatActivity : AppCompatActivity(), ProFeatureLauncher {
             return
         }
 
-        val confirmation = if (isLoadedModel) {
+        val wasInMemory = isLoadedModel && chatController != null
+        val confirmation = if (wasInMemory) {
             getString(R.string.delete_model_loaded_confirmation, descriptor.displayName)
         } else {
             getString(R.string.delete_model_confirmation, descriptor.displayName)
@@ -5260,7 +5594,7 @@ open class PocketChatActivity : AppCompatActivity(), ProFeatureLauncher {
                 } else {
                     showTransientMessage(getString(R.string.delete_model_failed, descriptor.displayName))
                     // The files are still there, so load the model again instead of leaving the chat without one.
-                    if (isLoadedModel) requestModelLoad(descriptor, activeChatSnapshot = null)
+                    if (wasInMemory) requestModelLoad(descriptor, activeChatSnapshot = null)
                 }
             }
             .create()
@@ -5306,7 +5640,7 @@ open class PocketChatActivity : AppCompatActivity(), ProFeatureLauncher {
     }
 
     private fun handleModelSelection(descriptor: ModelDescriptor) {
-        if (descriptor.id == currentModel?.id && chatController != null) {
+        if (isModelInMemory(descriptor)) {
             modelDialogViews?.dialog?.dismiss()
             return
         }
@@ -5326,7 +5660,13 @@ open class PocketChatActivity : AppCompatActivity(), ProFeatureLauncher {
             }
             ensureImageInputModeAllowedForModel(descriptor)
             modelDialogViews?.dialog?.dismiss()
-            requestModelLoad(descriptor, activeChatSnapshot = null)
+            // Loading the same model again carries on with the open chat; another model starts a new one.
+            val openChat = if (descriptor.id == currentModel?.id) {
+                chatController?.snapshotActiveChat() ?: retainedState.pendingModelLoadSnapshot
+            } else {
+                null
+            }
+            requestModelLoad(descriptor, openChat)
             return
         }
 
@@ -5375,7 +5715,7 @@ open class PocketChatActivity : AppCompatActivity(), ProFeatureLauncher {
 
     /** Asks the same question again: sends the last typed prompt once more as a new turn. */
     private fun retryLastResponse() {
-        val controller = chatController ?: return
+        val controller = requireUsableController() ?: return
         val last = controller.state.value.transcript.lastOrNull { it.isUser && !it.isImage && !it.isAttachment } ?: return
         if (controller.state.value.isGenerating) return
         if (controller.state.value.transcript.lastOrNull()?.notice?.noReply == true) {
@@ -6387,6 +6727,15 @@ open class PocketChatActivity : AppCompatActivity(), ProFeatureLauncher {
         findViewById<MaterialSwitch>(R.id.settingsThinkDefault).setOnCheckedChangeListener { _, checked ->
             settingsStore.saveThinkByDefault(checked)
         }
+        findViewById<MaterialSwitch>(R.id.settingsAutoLoadModel).apply {
+            isChecked = settingsStore.loadAutoLoadModel()
+            setOnCheckedChangeListener { _, checked ->
+                if (checked == settingsStore.loadAutoLoadModel()) return@setOnCheckedChangeListener
+                settingsStore.saveAutoLoadModel(checked)
+                // Turning it on asks for the model at the next start, also after an earlier unload.
+                if (checked) settingsStore.saveModelUnloaded(false)
+            }
+        }
 
         // Appearance mode.
         val modeGroup: RadioGroup = findViewById(R.id.appearanceModeGroup)
@@ -6506,6 +6855,7 @@ open class PocketChatActivity : AppCompatActivity(), ProFeatureLauncher {
     /** Values that change while the app runs: think default, personality and context summaries. */
     private fun refreshSettingsPage() {
         findViewById<MaterialSwitch>(R.id.settingsThinkDefault).isChecked = settingsStore.loadThinkByDefault()
+        findViewById<MaterialSwitch>(R.id.settingsAutoLoadModel).isChecked = settingsStore.loadAutoLoadModel()
         val state = chatController?.state?.value
         val contextTokens = state?.contextWindowTokens ?: 0
         // One row for the one dialog: personality, memory and context size. Small windows (the ONNX models use 512)

@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Violet glow background: a single accent glow from the top right. -->
+<!-- Violet glow background: a single accent glow from the top right.
+     Android 7 to 9 crash on a radial gradient whose own colours are theme attributes, so the glow is a
+     plain white gradient tinted with the theme colour. -->
 <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
     <item>
         <shape android:shape="rectangle">
@@ -7,14 +9,16 @@
         </shape>
     </item>
     <item>
-        <shape android:shape="rectangle">
+        <shape
+            android:shape="rectangle"
+            android:tint="?attr/pocketGlowA">
             <gradient
                 android:type="radial"
                 android:centerX="0.9"
                 android:centerY="0.0"
                 android:gradientRadius="85%p"
-                android:startColor="?attr/pocketGlowA"
-                android:endColor="@android:color/transparent" />
+                android:startColor="#FFFFFFFF"
+                android:endColor="#00FFFFFF" />
         </shape>
     </item>
 </layer-list>

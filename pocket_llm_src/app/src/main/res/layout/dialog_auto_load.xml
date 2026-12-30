@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:paddingHorizontal="24dp"
+        android:paddingTop="12dp"
+        android:paddingBottom="4dp">
+
+        <com.google.android.material.materialswitch.MaterialSwitch
+            android:id="@+id/autoLoadSwitch"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:checked="true"
+            android:minHeight="56dp"
+            android:text="@string/settings_auto_load_model"
+            android:textColor="?attr/colorAssistantText"
+            android:textSize="16sp" />
+
+        <!-- Two lines reserved, so the dialog does not jump when the switch changes the text. -->
+        <TextView
+            android:id="@+id/autoLoadHint"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:minLines="2"
+            android:textColor="?attr/colorStatusText"
+            android:textSize="14sp" />
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:text="@string/auto_load_dialog_settings"
+            android:textColor="?attr/colorStatusText"
+            android:textSize="14sp" />
+    </LinearLayout>
+</ScrollView>

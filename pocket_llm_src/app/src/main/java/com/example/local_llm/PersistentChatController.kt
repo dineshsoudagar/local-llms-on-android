@@ -182,6 +182,12 @@ class PersistentChatController(
                 val message = "Not enough memory to initialize ${modelDescriptor.displayName}."
                 publishState(statusMessage = "Error: $message", isLoading = false, isReady = false)
                 onComplete(Result.failure(IllegalStateException(message, error)))
+            } catch (error: LinkageError) {
+                // A missing or broken native engine library must not take the app down.
+                runCatching { backend.close() }
+                val message = "${modelDescriptor.displayName} cannot run on this phone."
+                publishState(statusMessage = "Error: $message", isLoading = false, isReady = false)
+                onComplete(Result.failure(IllegalStateException(message, error)))
             } catch (e: Exception) {
                 runCatching { backend.close() }
                 publishState(

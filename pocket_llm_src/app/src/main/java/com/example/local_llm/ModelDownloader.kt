@@ -123,6 +123,8 @@ class ModelDownloader(
                                 if (read == -1) {
                                     break
                                 }
+                                // A read can outlive its cancelled download; a new one may own the file by now.
+                                coroutineContext.ensureActive()
 
                                 output.write(buffer, 0, read)
                                 bytesCopied += read

@@ -1,5 +1,9 @@
 package com.example.local_llm
 
+import android.app.ActivityManager.RunningAppProcessInfo.IMPORTANCE_CACHED
+import android.app.ActivityManager.RunningAppProcessInfo.IMPORTANCE_FOREGROUND
+import android.app.ActivityManager.RunningAppProcessInfo.IMPORTANCE_FOREGROUND_SERVICE
+import android.app.ApplicationExitInfo
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -33,6 +37,52 @@ class ModelLoadCoordinatorTest {
             ModelLoadRecord("gemma", "attempt-2", ModelLoadPhase.INITIALIZING, 10L)
         ).recoverInterrupted(20L, InterruptedLoadCause.LOW_MEMORY)
         assertTrue(killed?.failureReason.orEmpty().contains("ran out of memory"))
+    }
+
+    @Test
+    fun leavingTheAppDuringALoadIsNotAFailure() {
+        val coordinator = ModelLoadCoordinator(
+            ModelLoadRecord("gemma", "attempt-1", ModelLoadPhase.INITIALIZING, 10L)
+        )
+
+        assertNull(coordinator.recoverInterrupted(20L, InterruptedLoadCause.APP_LEFT))
+        assertTrue(coordinator.shouldAutoLoad("gemma"))
+    }
+
+    @Test
+    fun leavingTheAppKeepsAnEarlierRealFailure() {
+        val failed = ModelLoadRecord("gemma", "attempt-1", ModelLoadPhase.FAILED, 10L, "damaged")
+        assertEquals(failed, ModelLoadCoordinator(failed).recoverInterrupted(20L, InterruptedLoadCause.APP_LEFT))
+    }
+
+    @Test
+    fun exitWhileTheAppWasNotInUseCountsAsLeft() {
+        listOf(
+            ApplicationExitInfo.REASON_LOW_MEMORY,
+            ApplicationExitInfo.REASON_SIGNALED,
+            ApplicationExitInfo.REASON_OTHER,
+            ApplicationExitInfo.REASON_USER_REQUESTED
+        ).forEach { assertEquals(InterruptedLoadCause.APP_LEFT, InterruptedLoadCause.of(it, IMPORTANCE_CACHED)) }
+        listOf(ApplicationExitInfo.REASON_USER_REQUESTED, ApplicationExitInfo.REASON_PACKAGE_UPDATED)
+            .forEach { assertEquals(InterruptedLoadCause.APP_LEFT, InterruptedLoadCause.of(it, IMPORTANCE_FOREGROUND)) }
+    }
+
+    @Test
+    fun exitWhileTheAppWasInUseStaysAFailure() {
+        listOf(IMPORTANCE_FOREGROUND, IMPORTANCE_FOREGROUND_SERVICE).forEach {
+            assertEquals(InterruptedLoadCause.LOW_MEMORY, InterruptedLoadCause.of(ApplicationExitInfo.REASON_LOW_MEMORY, it))
+            assertEquals(InterruptedLoadCause.UNKNOWN, InterruptedLoadCause.of(ApplicationExitInfo.REASON_SIGNALED, it))
+        }
+    }
+
+    @Test
+    fun crashStaysAFailureEvenInTheBackground() {
+        assertEquals(
+            InterruptedLoadCause.NATIVE_CRASH,
+            InterruptedLoadCause.of(ApplicationExitInfo.REASON_CRASH_NATIVE, IMPORTANCE_CACHED)
+        )
+        listOf(ApplicationExitInfo.REASON_CRASH, ApplicationExitInfo.REASON_ANR)
+            .forEach { assertEquals(InterruptedLoadCause.UNKNOWN, InterruptedLoadCause.of(it, IMPORTANCE_CACHED)) }
     }
 
     @Test

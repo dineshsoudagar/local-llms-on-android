@@ -7,6 +7,11 @@ import java.io.FileOutputStream
 
 class ModelFileResolver(private val context: Context) {
 
+    private companion object {
+        // Bundled assets cannot change while the app runs, so one answer per file serves every screen.
+        val bundledAssetCache = java.util.concurrent.ConcurrentHashMap<String, Boolean>()
+    }
+
     fun getModelDirectory(descriptor: ModelDescriptor): File {
         return File(context.filesDir, "models/${descriptor.id}").apply { mkdirs() }
     }
@@ -48,10 +53,6 @@ class ModelFileResolver(private val context: Context) {
         }
         return deleted
     }
-
-    // Bundled assets cannot change while the app runs. Looking one up opens it and, when it is missing,
-    // walks the whole asset tree, which is too slow to repeat for every model row on the main thread.
-    private val bundledAssetCache = java.util.concurrent.ConcurrentHashMap<String, Boolean>()
 
     fun hasBundledAsset(fileName: String): Boolean {
         return bundledAssetCache.getOrPut(fileName) {

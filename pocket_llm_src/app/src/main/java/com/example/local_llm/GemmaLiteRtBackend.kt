@@ -5,7 +5,6 @@ import android.os.Build
 import android.util.Log
 import com.google.ai.edge.litertlm.Backend
 import com.google.ai.edge.litertlm.Content
-import com.google.ai.edge.litertlm.Conversation
 import com.google.ai.edge.litertlm.ConversationConfig
 import com.google.ai.edge.litertlm.Contents
 import com.google.ai.edge.litertlm.Engine
@@ -46,7 +45,7 @@ class GemmaLiteRtBackend(
     }
 
     private lateinit var engine: Engine
-    private var conversation: Conversation? = null
+    private var conversation: LiteRtConversation? = null
     private var runningOnGpu = false
     private var forceCpu = false
     private var nativeGenerationStarted = false
@@ -239,7 +238,7 @@ class GemmaLiteRtBackend(
         )
         var externalToolCalls = emptyList<ExternalToolCall>()
         nativeGenerationStarted = true
-        activeConversation.sendMessageAsync(
+        activeConversation.reply(
             if (userTurn.isToolResult) userTurn.toLiteRtMessage() else messageForModel
         ).collect { message ->
             val chunkText = extractTextContent(message)
@@ -270,7 +269,7 @@ class GemmaLiteRtBackend(
 
         observeTokenUsage(
             tokenCalibration,
-            activeConversation,
+            activeConversation.native,
             request.copy(history = boundedHistory),
             textBuilder.toString() + thinkingBuilder.toString()
         )
@@ -329,15 +328,15 @@ class GemmaLiteRtBackend(
         val smokeFile = File(context.cacheDir, "gemma_native_audio_smoke.wav")
         return try {
             writeSilentSmokeWav(smokeFile)
-            val smokeConversation = engine.createConversation(
+            val smokeConversation = LiteRtConversation(engine.createConversation(
                 ConversationConfig(
                     systemInstruction = Contents.of("Audio compatibility test."),
                     channels = emptyList(),
                     maxOutputToken = 16
                 )
-            )
+            ))
             try {
-                smokeConversation.sendMessageAsync(
+                smokeConversation.reply(
                     Message.user(
                         Contents.of(
                             Content.AudioFile(smokeFile.absolutePath),
@@ -413,7 +412,7 @@ class GemmaLiteRtBackend(
     }
 
     override fun cancelGeneration() {
-        conversation?.cancelProcess()
+        conversation?.cancel()
     }
 
     override fun close() {
@@ -433,7 +432,7 @@ class GemmaLiteRtBackend(
         sampler: SamplerConfig? = null
     ) {
         closeConversation()
-        conversation = engine.createConversation(
+        conversation = LiteRtConversation(engine.createConversation(
             ConversationConfig(
                 systemInstruction = Contents.of(buildSystemInstruction(thinkingEnabled, modelInstruction)),
                 initialMessages = history.map { turn ->
@@ -444,7 +443,7 @@ class GemmaLiteRtBackend(
                 channels = if (spec is GemmaLiteRtSpec && thinkingEnabled) null else emptyList(),
                 samplerConfig = sampler
             )
-        )
+        ))
     }
 
     /** Null leaves other models on their own settings. A fresh seed lets a retry answer differently. */

@@ -12,6 +12,7 @@ import android.os.Build
 import android.os.IBinder
 import android.net.wifi.WifiManager
 import android.os.PowerManager
+import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import kotlinx.coroutines.CancellationException
@@ -26,6 +27,7 @@ import kotlinx.coroutines.withTimeout
 
 class LanServerService : Service() {
     companion object {
+        private const val TAG = "LanServerService"
         private const val ACTION_START = "com.example.local_llm.action.START_LAN_SERVER"
         private const val ACTION_STOP = "com.example.local_llm.action.STOP_LAN_SERVER"
         private const val EXTRA_MODEL_ID = "com.example.local_llm.extra.LAN_MODEL_ID"
@@ -77,8 +79,24 @@ class LanServerService : Service() {
             return START_NOT_STICKY
         }
 
+        if (server != null || startupJob?.isActive == true) {
+            return START_STICKY
+        }
+
+        // Always first: Android closes the app when a started service does not go to the foreground
+        // within seconds, also when the server then cannot start.
         val state = LanServerStateStore.read(applicationContext)
         val modelId = intent?.getStringExtra(EXTRA_MODEL_ID) ?: state.modelId
+        if (!startForegroundCompat()) {
+            LanServerStateStore.markFailed(
+                applicationContext,
+                modelId,
+                getString(R.string.lan_server_background_blocked)
+            )
+            preserveFailureState = true
+            stopSelf(startId)
+            return START_NOT_STICKY
+        }
         if (modelId.isNullOrBlank()) {
             LanServerStateStore.markFailed(
                 applicationContext,
@@ -86,6 +104,7 @@ class LanServerService : Service() {
                 message = getString(R.string.lan_server_model_required)
             )
             preserveFailureState = true
+            stopForegroundCompat()
             stopSelf(startId)
             return START_NOT_STICKY
         }
@@ -110,10 +129,6 @@ class LanServerService : Service() {
     }
 
     private fun startServer(modelId: String, startId: Int) {
-        if (server != null || startupJob?.isActive == true) {
-            return
-        }
-
         if (!LanServerStateStore.hasPassword(applicationContext)) {
             LanServerStateStore.markFailed(
                 applicationContext,
@@ -121,13 +136,13 @@ class LanServerService : Service() {
                 getString(R.string.lan_server_password_required)
             )
             preserveFailureState = true
+            stopForegroundCompat()
             stopSelf(startId)
             return
         }
 
         LanServerStateStore.ensureApiKey(applicationContext)
         LanServerStateStore.markStarting(applicationContext, modelId)
-        startForegroundCompat()
 
         startupJob = serviceScope.launch {
             try {
@@ -250,7 +265,8 @@ class LanServerService : Service() {
         serverWifiLock = null
     }
 
-    private fun startForegroundCompat() {
+    /** False when Android does not allow it, for example when it restarts the service in the background. */
+    private fun startForegroundCompat(): Boolean = try {
         val notification = buildNotification(getString(R.string.lan_server_starting))
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
             startForeground(
@@ -261,6 +277,10 @@ class LanServerService : Service() {
         } else {
             startForeground(NOTIFICATION_ID, notification)
         }
+        true
+    } catch (error: IllegalStateException) {
+        Log.w(TAG, "Android did not allow the LAN server in the foreground.", error)
+        false
     }
 
     private fun updateNotification(endpoint: String) {
